@@ -1143,7 +1143,7 @@ export function App() {
                   );
                 })}
               </div>
-              <div className="flex items-center gap-3 pb-2.5 sm:pb-0">
+              <div className="flex items-center gap-3 pb-2.5 lg:pb-0">
                 <div className="relative flex w-full items-center sm:w-auto">
                   <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted sm:left-2 sm:h-3 sm:w-3 dark:text-ink-lightMuted" />
                   <input
@@ -1175,7 +1175,7 @@ export function App() {
 
           {/* Subtle Role Lens, Blindspot & Time-Window Bar */}
           {!activeStory && loaded && edition.stories.length > 0 && selectedCategory !== 'Saved' && (
-            <div className="flex flex-col gap-2 border-b border-rule/70 py-2 font-sans text-[10.5px] md:flex-row md:items-center md:justify-between dark:border-rule-dark/70">
+            <div className="flex flex-col gap-2 border-b border-rule/70 py-2 font-sans text-[10.5px] lg:flex-row lg:items-center lg:justify-between dark:border-rule-dark/70">
               <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
                 <span className="mr-1 shrink-0 uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
                   Lens:
