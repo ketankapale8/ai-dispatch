@@ -95,6 +95,10 @@ function copyStaticWebAssets() {
     resolve(root, 'public-web', 'manifest.webmanifest'),
     resolve(outDir, 'manifest.webmanifest')
   );
+  const ogSrc = resolve(root, 'public-web', 'og-image.png');
+  if (existsSync(ogSrc)) {
+    cpSync(ogSrc, resolve(outDir, 'og-image.png'));
+  }
   // Prevent GitHub Pages from running Jekyll over assets
   writeFileSync(resolve(outDir, '.nojekyll'), '');
 }
