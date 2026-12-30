@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-firefox/
+dist-web/
+*.zip
+edge-store-logo-300x300.png
+blueprint.md
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1385 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowUpRight,
+  Bookmark,
+  BookOpen,
+  Check,
+  Copy,
+  Headphones,
+  MessageSquare,
+  Moon,
+  RefreshCw,
+  Search,
+  Settings,
+  Sparkles,
+  Star,
+  Sun,
+  X,
+} from 'lucide-react';
+import {
+  BRAND_MASTHEAD_TITLE,
+  BRAND_TAGLINE,
+  DEFAULT_SETTINGS,
+  FEEDBACK_URL,
+  INITIAL_EDITION,
+} from '../shared/defaults';
+import {
+  STORAGE_KEYS,
+  type AiProviderPreset,
+  type BackgroundMessage,
+  type CuratedStory,
+  type EditionState,
+  type UserSettings,
+} from '../shared/types';
+import {
+  applyRoleLens,
+  formatMorningBrief,
+  getDailyPicks,
+  ROLE_LENS_OPTIONS,
+  type RoleLens,
+} from './briefing';
+import { SettingsDrawer } from './SettingsDrawer';
+import { StoryReader } from './StoryReader';
+
+const LAST_VISIT_KEY = 'ai_dispatch_last_visit';
+const ROLE_LENS_KEY = 'ai_dispatch_role_lens';
+
+const MAX_READ_URLS = 300;
+const MAX_BOOKMARKS = 120;
+const FIRST_PAGE_SIZE = 25; // 1 lead story + 24 grid stories (8 clean rows of 3)
+const NEXT_PAGE_SIZE = 24;  // 8 clean rows of 3
+
+function buildPageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: Array<number | 'ellipsis'> = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+
+  if (start > 2) pages.push('ellipsis');
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (end < total - 1) pages.push('ellipsis');
+  pages.push(total);
+  return pages;
+}
+
+const IS_WEB_BUILD =
+  typeof __AI_DISPATCH_WEB__ !== 'undefined' && __AI_DISPATCH_WEB__ === true;
+
+function readLocalJson<T>(key: string): T | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalJson(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore quota or private-browsing errors.
+  }
+}
+
+function sanitizeProvider(value: string | undefined): AiProviderPreset {
+  if (value === 'groq' || value === 'gemini' || value === 'openrouter' || value === 'custom') {
+    return value;
+  }
+  return 'groq';
+}
+
+const SECTION_ORDER = ['AI News', 'HN Discussed', 'GitHub Repos', 'Papers', 'Podcasts', 'Newsletters'];
+
+function formatDateline(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+function formatRelativeTime(timestamp: number | null): string {
+  if (!timestamp) return 'Not fetched yet';
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d ago`;
+}
+
+function formatCompactCount(n: number): string {
+  if (n >= 1000) return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k`;
+  return String(n);
+}
+
+function readStoryIdFromHash(): string | null {
+  const hash = window.location.hash;
+  if (!hash.startsWith('#story=')) return null;
+  try {
+    return decodeURIComponent(hash.slice('#story='.length)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function sendBackgroundMessage(message: BackgroundMessage): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(message, () => {
+        void chrome.runtime?.lastError;
+        resolve();
+      });
+    } catch {
+      resolve();
+    }
+  });
+}
+
+interface StoryImageProps {
+  src: string;
+  alt: string;
+  className: string;
+}
+
+function StoryImage({ src, alt, className }: StoryImageProps) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+}
+
+function SignalBadges({ story }: { story: CuratedStory }) {
+  const hasAny =
+    Boolean(story.stars) ||
+    Boolean(story.points) ||
+    Boolean(story.commentsCount && story.discussionUrl) ||
+    Boolean(story.duration);
+
+  if (!hasAny) return null;
+
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-[10.5px] uppercase tracking-[0.06em] text-ink-muted dark:text-ink-lightMuted">
+      {story.stars !== undefined && story.stars > 0 && (
+        <span className="inline-flex items-center gap-1 font-medium text-ink dark:text-ink-light">
+          <Star className="h-3 w-3 text-accent dark:text-accent-dark" />
+          {formatCompactCount(story.stars)}
+          {story.language ? ` · ${story.language}` : ''}
+        </span>
+      )}
+      {story.points !== undefined && story.points > 0 && (
+        <span className="font-medium text-ink dark:text-ink-light">
+          ▲ {formatCompactCount(story.points)} {story.kind === 'paper' ? 'upvotes' : 'pts'}
+        </span>
+      )}
+      {story.commentsCount !== undefined && story.commentsCount > 0 && story.discussionUrl && (
+        <a
+          href={story.discussionUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 hover:text-ink hover:underline dark:hover:text-ink-light"
+        >
+          <MessageSquare className="h-3 w-3" />
+          {story.commentsCount}
+        </a>
+      )}
+      {story.duration && (
+        <span className="inline-flex items-center gap-1">
+          <Headphones className="h-3 w-3" />
+          {story.duration}
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface AlsoCoveredProps {
+  story: CuratedStory;
+  onMarkRead: (url: string) => void;
+}
+
+function AlsoCovered({ story, onMarkRead }: AlsoCoveredProps) {
+  if (!story.alsoCoveredBy || story.alsoCoveredBy.length === 0) return null;
+  return (
+    <div className="mt-2 font-sans text-[11px] leading-snug text-ink-muted dark:text-ink-lightMuted">
+      <span>Also covered by: </span>
+      {story.alsoCoveredBy.slice(0, 3).map((ref, idx) => (
+        <span key={`${ref.source}-${ref.url}`}>
+          {idx > 0 && <span className="mx-1">·</span>}
+          <a
+            href={ref.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => onMarkRead(ref.url)}
+            className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+          >
+            {ref.source}
+          </a>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function App() {
+  const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+  const [edition, setEdition] = useState<EditionState>(INITIAL_EDITION);
+  const [readUrls, setReadUrls] = useState<Set<string>>(new Set());
+  const [bookmarks, setBookmarks] = useState<CuratedStory[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [roleLens, setRoleLens] = useState<RoleLens>(() => {
+    const saved = readLocalJson<string>(ROLE_LENS_KEY);
+    if (saved === 'builders' || saved === 'researchers' || saved === 'founders') return saved;
+    return 'all';
+  });
+  const [lastVisitAt, setLastVisitAt] = useState<number | null>(null);
+  const [showNewOnly, setShowNewOnly] = useState<boolean>(false);
+  const [briefCopied, setBriefCopied] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [activeStoryId, setActiveStoryId] = useState<string | null>(() => readStoryIdFromHash());
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const didTriggerInitialFetch = useRef(false);
+
+  const bookmarkIds = useMemo(() => new Set(bookmarks.map((b) => b.url)), [bookmarks]);
+
+  useEffect(() => {
+    const onHashChange = () => setActiveStoryId(readStoryIdFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (settings.theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [settings.theme]);
+
+  useEffect(() => {
+    document.title = 'AI Dispatch';
+  }, []);
+
+  // Track previous visit locally so returning readers see "N new since last visit"
+  useEffect(() => {
+    const now = Date.now();
+    const recordVisit = async () => {
+      if (globalThis.chrome?.storage?.local) {
+        try {
+          const res = await chrome.storage.local.get(LAST_VISIT_KEY);
+          const prev = Number(res[LAST_VISIT_KEY]);
+          if (Number.isFinite(prev) && prev > 0 && now - prev > 5 * 60 * 1000) {
+            setLastVisitAt(prev);
+          }
+          await chrome.storage.local.set({ [LAST_VISIT_KEY]: now });
+        } catch {
+          // Ignore storage read errors.
+        }
+      } else {
+        const prev = Number(readLocalJson<number>(LAST_VISIT_KEY));
+        if (Number.isFinite(prev) && prev > 0 && now - prev > 5 * 60 * 1000) {
+          setLastVisitAt(prev);
+        }
+        writeLocalJson(LAST_VISIT_KEY, now);
+      }
+    };
+    void recordVisit();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const hydrate = async () => {
+      try {
+        if (!globalThis.chrome?.storage?.local) {
+          if (IS_WEB_BUILD) {
+            const savedTheme = readLocalJson<'light' | 'dark'>(STORAGE_KEYS.SETTINGS);
+            if (savedTheme === 'dark' || savedTheme === 'light') {
+              setSettings((prev) => ({ ...prev, theme: savedTheme }));
+            }
+            const savedReads = readLocalJson<string[]>(STORAGE_KEYS.READ_URLS);
+            if (Array.isArray(savedReads)) {
+              setReadUrls(new Set(savedReads.filter((u): u is string => typeof u === 'string')));
+            }
+            const savedBookmarks = readLocalJson<CuratedStory[]>(STORAGE_KEYS.BOOKMARKS);
+            if (Array.isArray(savedBookmarks)) {
+              setBookmarks(savedBookmarks);
+            }
+            setEdition({ ...INITIAL_EDITION, isRefreshing: true });
+            setLoaded(true);
+            try {
+              const res = await fetch(`./edition.json?t=${Date.now()}`);
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              const data = (await res.json()) as Partial<EditionState>;
+              if (active) {
+                setEdition({
+                  ...INITIAL_EDITION,
+                  ...data,
+                  stories: Array.isArray(data.stories) ? data.stories : [],
+                  isRefreshing: false,
+                });
+              }
+            } catch {
+              if (active) {
+                setEdition({
+                  ...INITIAL_EDITION,
+                  isRefreshing: false,
+                  lastError: 'Could not load edition.json yet. Try refreshing in a moment.',
+                });
+              }
+            }
+            return;
+          }
+          if (import.meta.env.DEV) {
+            const { DEV_PREVIEW_SETTINGS, loadDevPreviewEdition } = await import('./devPreview');
+            if (active) {
+              setSettings(DEV_PREVIEW_SETTINGS);
+              setEdition({ ...INITIAL_EDITION, isRefreshing: true });
+              setLoaded(true);
+            }
+            const liveEdition = await loadDevPreviewEdition();
+            if (active) {
+              setEdition(liveEdition);
+            }
+          }
+          return;
+        }
+
+        const stored = await chrome.storage.local.get([
+          STORAGE_KEYS.SETTINGS,
+          STORAGE_KEYS.EDITION,
+          STORAGE_KEYS.READ_URLS,
+          STORAGE_KEYS.BOOKMARKS,
+        ]);
+        if (!active) return;
+
+        const storedSettings = stored[STORAGE_KEYS.SETTINGS] as Partial<UserSettings> | undefined;
+        if (storedSettings) {
+          setSettings({
+            ...DEFAULT_SETTINGS,
+            ...storedSettings,
+            provider: sanitizeProvider(storedSettings.provider),
+            mastheadTitle: BRAND_MASTHEAD_TITLE,
+            topics: Array.isArray(storedSettings.topics)
+              ? storedSettings.topics
+              : [...DEFAULT_SETTINGS.topics],
+            feeds: Array.isArray(storedSettings.feeds)
+              ? storedSettings.feeds
+              : DEFAULT_SETTINGS.feeds.map((f) => ({ ...f })),
+          });
+        }
+
+        const storedEdition = stored[STORAGE_KEYS.EDITION] as Partial<EditionState> | undefined;
+        if (storedEdition) {
+          const hydrated: EditionState = {
+            ...INITIAL_EDITION,
+            ...storedEdition,
+            stories: Array.isArray(storedEdition.stories) ? storedEdition.stories : [],
+          };
+          setEdition(hydrated);
+          if (hydrated.stories.length === 0 && !hydrated.isRefreshing && !didTriggerInitialFetch.current) {
+            didTriggerInitialFetch.current = true;
+            void sendBackgroundMessage({ type: 'REFRESH_NOW' });
+          }
+        } else if (!didTriggerInitialFetch.current) {
+          didTriggerInitialFetch.current = true;
+          void sendBackgroundMessage({ type: 'REFRESH_NOW' });
+        }
+
+        const storedReads = stored[STORAGE_KEYS.READ_URLS];
+        if (Array.isArray(storedReads)) {
+          setReadUrls(new Set(storedReads.filter((u): u is string => typeof u === 'string')));
+        }
+
+        const storedBookmarks = stored[STORAGE_KEYS.BOOKMARKS];
+        if (Array.isArray(storedBookmarks)) {
+          setBookmarks(storedBookmarks as CuratedStory[]);
+        }
+      } catch {
+        // Ignore storage errors outside extension context.
+      } finally {
+        if (active) setLoaded(true);
+      }
+    };
+
+    void hydrate();
+
+    const onStorageChanged = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string
+    ) => {
+      if (areaName !== 'local') return;
+      if (changes[STORAGE_KEYS.EDITION]?.newValue) {
+        const next = changes[STORAGE_KEYS.EDITION].newValue as Partial<EditionState>;
+        setEdition({
+          ...INITIAL_EDITION,
+          ...next,
+          stories: Array.isArray(next.stories) ? next.stories : [],
+        });
+      }
+      if (changes[STORAGE_KEYS.SETTINGS]?.newValue) {
+        const next = changes[STORAGE_KEYS.SETTINGS].newValue as Partial<UserSettings>;
+        setSettings((prev) => ({
+          ...prev,
+          ...next,
+          mastheadTitle: BRAND_MASTHEAD_TITLE,
+          topics: Array.isArray(next.topics) ? next.topics : prev.topics,
+          feeds: Array.isArray(next.feeds) ? next.feeds : prev.feeds,
+        }));
+      }
+      if (changes[STORAGE_KEYS.READ_URLS]?.newValue) {
+        const next = changes[STORAGE_KEYS.READ_URLS].newValue;
+        if (Array.isArray(next)) {
+          setReadUrls(new Set(next.filter((u): u is string => typeof u === 'string')));
+        }
+      }
+      if (changes[STORAGE_KEYS.BOOKMARKS]?.newValue) {
+        const next = changes[STORAGE_KEYS.BOOKMARKS].newValue;
+        if (Array.isArray(next)) {
+          setBookmarks(next as CuratedStory[]);
+        }
+      }
+    };
+
+    chrome.storage?.onChanged?.addListener(onStorageChanged);
+    return () => {
+      active = false;
+      chrome.storage?.onChanged?.removeListener(onStorageChanged);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!edition.lastError) {
+      setDismissedError(null);
+    }
+  }, [edition.lastError]);
+
+  const categories = useMemo(() => {
+    const unique = new Set<string>();
+    for (const story of edition.stories) {
+      if (story.category?.trim()) unique.add(story.category.trim());
+    }
+    const sorted = Array.from(unique).sort((a, b) => {
+      const ia = SECTION_ORDER.indexOf(a);
+      const ib = SECTION_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+    const list = ['All'];
+    if (bookmarks.length > 0) list.push('Saved');
+    return [...list, ...sorted];
+  }, [edition.stories, bookmarks.length]);
+
+  useEffect(() => {
+    if (!categories.includes(selectedCategory)) {
+      setSelectedCategory('All');
+    }
+  }, [categories, selectedCategory]);
+
+  const newSinceCount = useMemo(() => {
+    if (!lastVisitAt) return 0;
+    return edition.stories.reduce((acc, s) => (s.publishedAt > lastVisitAt ? acc + 1 : acc), 0);
+  }, [edition.stories, lastVisitAt]);
+
+  const filteredStories = useMemo(() => {
+    let base =
+      selectedCategory === 'Saved'
+        ? bookmarks
+        : selectedCategory === 'All'
+          ? edition.stories
+          : edition.stories.filter(
+              (s) => s.category.trim().toLowerCase() === selectedCategory.toLowerCase()
+            );
+
+    if (showNewOnly && lastVisitAt) {
+      base = base.filter((s) => s.publishedAt > lastVisitAt);
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      base = base.filter(
+        (s) =>
+          s.title.toLowerCase().includes(q) ||
+          s.snippet.toLowerCase().includes(q) ||
+          s.digest.toLowerCase().includes(q) ||
+          s.source.toLowerCase().includes(q) ||
+          s.category.toLowerCase().includes(q) ||
+          (s.authors?.toLowerCase().includes(q) ?? false) ||
+          (s.language?.toLowerCase().includes(q) ?? false)
+      );
+    }
+
+    if (selectedCategory === 'Saved') return base;
+    return applyRoleLens(base, roleLens);
+  }, [edition.stories, bookmarks, selectedCategory, searchQuery, showNewOnly, lastVisitAt, roleLens]);
+
+  const dailyPicks = useMemo(
+    () => getDailyPicks(edition.stories, filteredStories[0]?.url),
+    [edition.stories, filteredStories]
+  );
+
+  const handleChangeRoleLens = useCallback((next: RoleLens) => {
+    setRoleLens(next);
+    writeLocalJson(ROLE_LENS_KEY, next);
+    setCurrentPage(1);
+  }, []);
+
+  const handleCopyBrief = useCallback(async () => {
+    const text = formatMorningBrief(filteredStories, dailyPicks, roleLens);
+    try {
+      await navigator.clipboard.writeText(text);
+      setBriefCopied(true);
+      window.setTimeout(() => setBriefCopied(false), 2200);
+    } catch {
+      // Clipboard API unavailable in restricted contexts.
+    }
+  }, [filteredStories, dailyPicks, roleLens]);
+
+  const activeStory = useMemo(() => {
+    if (!activeStoryId) return null;
+    return (
+      edition.stories.find((s) => s.id === activeStoryId) ??
+      bookmarks.find((b) => b.id === activeStoryId) ??
+      null
+    );
+  }, [activeStoryId, edition.stories, bookmarks]);
+
+  const relatedStories = useMemo(() => {
+    if (!activeStory) return [];
+    const sameTopic = edition.stories.filter(
+      (s) =>
+        s.id !== activeStory.id &&
+        s.category.toLowerCase() === activeStory.category.toLowerCase()
+    );
+    const others = edition.stories.filter(
+      (s) =>
+        s.id !== activeStory.id &&
+        s.category.toLowerCase() !== activeStory.category.toLowerCase()
+    );
+    return [...sameTopic, ...others].slice(0, 3);
+  }, [activeStory, edition.stories]);
+
+  const totalPages = useMemo(() => {
+    const count = filteredStories.length;
+    if (count <= FIRST_PAGE_SIZE) return 1;
+    return 1 + Math.ceil((count - FIRST_PAGE_SIZE) / NEXT_PAGE_SIZE);
+  }, [filteredStories.length]);
+
+  const safePage = Math.min(currentPage, totalPages);
+
+  const pageStories = useMemo(() => {
+    if (safePage === 1) return filteredStories.slice(0, FIRST_PAGE_SIZE);
+    const start = FIRST_PAGE_SIZE + (safePage - 2) * NEXT_PAGE_SIZE;
+    return filteredStories.slice(start, start + NEXT_PAGE_SIZE);
+  }, [filteredStories, safePage]);
+
+  const leadStory = safePage === 1 ? (pageStories[0] ?? null) : null;
+  const secondaryStories = safePage === 1 ? pageStories.slice(1) : pageStories;
+  const hasAnyStory = filteredStories.length > 0;
+  const pageNumbers = useMemo(() => buildPageNumbers(safePage, totalPages), [safePage, totalPages]);
+
+  const handleGoToPage = useCallback((page: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, page));
+    setCurrentPage(clamped);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [totalPages]);
+
+  // Reset to page 1 when switching section tabs or search query
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCategory, searchQuery]);
+
+  const handleMarkRead = useCallback((url: string) => {
+    setReadUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const nextList = [...Array.from(prev), url].slice(-MAX_READ_URLS);
+      if (globalThis.chrome?.storage?.local) {
+        void chrome.storage.local.set({ [STORAGE_KEYS.READ_URLS]: nextList });
+      } else {
+        writeLocalJson(STORAGE_KEYS.READ_URLS, nextList);
+      }
+      return new Set(nextList);
+    });
+  }, []);
+
+  const handleToggleBookmark = useCallback((story: CuratedStory) => {
+    setBookmarks((prev) => {
+      const exists = prev.some((b) => b.url === story.url);
+      const next = exists
+        ? prev.filter((b) => b.url !== story.url)
+        : [story, ...prev].slice(0, MAX_BOOKMARKS);
+      if (globalThis.chrome?.storage?.local) {
+        void chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: next });
+      } else {
+        writeLocalJson(STORAGE_KEYS.BOOKMARKS, next);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleOpenStory = useCallback(
+    (story: CuratedStory) => {
+      handleMarkRead(story.url);
+      setActiveStoryId(story.id);
+      window.location.hash = `story=${encodeURIComponent(story.id)}`;
+    },
+    [handleMarkRead]
+  );
+
+  const handleCloseStory = useCallback(() => {
+    setActiveStoryId(null);
+    if (window.location.hash.startsWith('#story=')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, []);
+
+  const handleRefreshNow = useCallback(() => {
+    setDismissedError(null);
+    if (!globalThis.chrome?.runtime?.sendMessage) {
+      if (IS_WEB_BUILD) {
+        setEdition((prev) => ({ ...prev, isRefreshing: true }));
+        void fetch(`./edition.json?t=${Date.now()}`)
+          .then((r) => (r.ok ? (r.json() as Promise<Partial<EditionState>>) : Promise.reject(new Error(`HTTP ${r.status}`))))
+          .then((data) =>
+            setEdition({
+              ...INITIAL_EDITION,
+              ...data,
+              stories: Array.isArray(data.stories) ? data.stories : [],
+              isRefreshing: false,
+            })
+          )
+          .catch(() =>
+            setEdition((prev) => ({
+              ...prev,
+              isRefreshing: false,
+              lastError: 'Could not refresh the latest edition right now.',
+            }))
+          );
+        return;
+      }
+      if (import.meta.env.DEV) {
+        setEdition((prev) => ({ ...prev, isRefreshing: true }));
+        void import('./devPreview').then(({ loadDevPreviewEdition }) =>
+          loadDevPreviewEdition(settings).then((liveEdition) => setEdition(liveEdition))
+        );
+      }
+      return;
+    }
+    setEdition((prev) => ({ ...prev, isRefreshing: true }));
+    void sendBackgroundMessage({ type: 'REFRESH_NOW' });
+  }, [settings]);
+
+  const handleToggleTheme = useCallback(async () => {
+    const nextTheme = settings.theme === 'dark' ? 'light' : 'dark';
+    const nextSettings: UserSettings = { ...settings, theme: nextTheme };
+    setSettings(nextSettings);
+    if (globalThis.chrome?.storage?.local) {
+      await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: nextSettings });
+    } else {
+      writeLocalJson(STORAGE_KEYS.SETTINGS, nextTheme);
+    }
+  }, [settings]);
+
+  const handleSaveSettings = useCallback(async (next: UserSettings, refreshNow: boolean) => {
+    const lockedNext: UserSettings = { ...next, mastheadTitle: BRAND_MASTHEAD_TITLE };
+    setSettings(lockedNext);
+    await chrome.storage?.local?.set({ [STORAGE_KEYS.SETTINGS]: lockedNext });
+    await sendBackgroundMessage({
+      type: 'UPDATE_ALARM',
+      intervalMinutes: lockedNext.refreshIntervalMinutes,
+    });
+    if (refreshNow) {
+      setDismissedError(null);
+      if (!globalThis.chrome?.runtime?.sendMessage) {
+        if (import.meta.env.DEV) {
+          setEdition((prev) => ({ ...prev, isRefreshing: true }));
+          const { loadDevPreviewEdition } = await import('./devPreview');
+          const liveEdition = await loadDevPreviewEdition(lockedNext);
+          setEdition(liveEdition);
+        }
+        return;
+      }
+      setEdition((prev) => ({ ...prev, isRefreshing: true }));
+      await sendBackgroundMessage({ type: 'REFRESH_NOW' });
+    }
+  }, []);
+
+  const showErrorBanner = Boolean(edition.lastError && edition.lastError !== dismissedError);
+  const isAiActive = edition.stories.some((s) => s.isAiCurated);
+
+  return (
+    <div className="min-h-screen bg-newsprint text-ink transition-colors duration-200 dark:bg-newsprint-dark dark:text-ink-light">
+      <div className="mx-auto max-w-[1200px] px-4 pb-14 pt-3 sm:px-8 sm:pt-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))', paddingBottom: 'max(3.5rem, env(safe-area-inset-bottom))' }}>
+        {/* Top Utility Strip */}
+        <header className="mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 font-sans text-[11px] text-ink-muted dark:text-ink-lightMuted">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+              {IS_WEB_BUILD ? (
+                <span className="inline-flex items-center gap-1.5 border border-rule px-2 py-0.5 uppercase tracking-[0.09em] dark:border-rule-dark">
+                  {isAiActive ? (
+                    <>
+                      <Sparkles className="h-3 w-3 text-accent dark:text-accent-dark" />
+                      <span>AI Curated</span>
+                    </>
+                  ) : (
+                    <span>Smart Curated</span>
+                  )}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 border border-rule px-2 py-0.5 uppercase tracking-[0.09em] hover:border-ink hover:text-ink dark:border-rule-dark dark:hover:border-ink-light dark:hover:text-ink-light"
+                  title={
+                    isAiActive
+                      ? 'Edition scored and summarized by your configured AI model'
+                      : 'Ranked locally using HN points, GitHub stars, paper upvotes, story clustering, freshness, and clickbait filtering — zero API key required.'
+                  }
+                >
+                  {isAiActive ? (
+                    <>
+                      <Sparkles className="h-3 w-3 text-accent dark:text-accent-dark" />
+                      <span>AI Curated</span>
+                    </>
+                  ) : (
+                    <span>Smart Curated</span>
+                  )}
+                </button>
+              )}
+              <span>Updated {formatRelativeTime(edition.lastFetchedAt)}</span>
+              {edition.stories.length > 0 && (
+                <span className="hidden text-ink-muted/80 sm:inline dark:text-ink-lightMuted/80">
+                  · 15-day archive ({edition.stories.length})
+                </span>
+              )}
+              {newSinceCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNewOnly((prev) => !prev);
+                    setCurrentPage(1);
+                  }}
+                  className={`border px-2 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.08em] transition ${
+                    showNewOnly
+                      ? 'border-accent bg-accent text-newsprint dark:border-accent-dark dark:bg-accent-dark dark:text-ink'
+                      : 'border-accent/60 text-accent hover:bg-accent hover:text-newsprint dark:border-accent-dark/60 dark:text-accent-dark dark:hover:bg-accent-dark dark:hover:text-ink'
+                  }`}
+                >
+                  {showNewOnly ? `Showing ${newSinceCount} new ×` : `${newSinceCount} new since last visit`}
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1">
+              {edition.stories.length > 0 && !activeStory && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyBrief()}
+                  className="inline-flex items-center gap-1.5 border border-rule px-2.5 py-1 text-[11px] font-medium hover:border-ink hover:text-ink dark:border-rule-dark dark:hover:border-ink-light dark:hover:text-ink-light"
+                  title="Copy Top 5 AI Dispatch formatted for Slack, WhatsApp, or Markdown"
+                >
+                  {briefCopied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-accent dark:text-accent-dark" />
+                      <span className="hidden sm:inline">Copied!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Copy Top 5</span>
+                    </>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleRefreshNow}
+                disabled={edition.isRefreshing}
+                className="inline-flex items-center gap-1.5 px-2 py-1 hover:bg-newsprint-alt hover:text-ink disabled:opacity-60 dark:hover:bg-newsprint-darkAlt dark:hover:text-ink-light"
+                title="Refresh AI edition"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${edition.isRefreshing ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">{edition.isRefreshing ? 'Refreshing…' : 'Refresh'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleTheme()}
+                className="p-1.5 hover:bg-newsprint-alt hover:text-ink dark:hover:bg-newsprint-darkAlt dark:hover:text-ink-light"
+                title={settings.theme === 'dark' ? 'Switch to light newsprint' : 'Switch to dark newsprint'}
+                aria-label="Toggle color theme"
+              >
+                {settings.theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              </button>
+
+              {!IS_WEB_BUILD && (
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 hover:bg-newsprint-alt hover:text-ink dark:hover:bg-newsprint-darkAlt dark:hover:text-ink-light"
+                  title="Settings & Sources"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Settings</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Locked Brand Masthead */}
+          <div className="broadsheet-double-rule px-1 py-4 text-center sm:py-6">
+            <button
+              type="button"
+              onClick={handleCloseStory}
+              className="font-serif text-[2rem] font-bold leading-none tracking-[0.04em] sm:text-5xl sm:tracking-[0.06em]"
+            >
+              {BRAND_MASTHEAD_TITLE}
+            </button>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-sans text-[10px] uppercase tracking-[0.12em] text-ink-muted sm:gap-x-3 sm:text-[11px] sm:tracking-[0.14em] dark:text-ink-lightMuted">
+              <span>{formatDateline(new Date())}</span>
+              <span aria-hidden="true" className="hidden sm:inline">·</span>
+              <span className="w-full sm:w-auto">{BRAND_TAGLINE}</span>
+            </div>
+          </div>
+
+          {/* Section Filter & 15-Day Search Bar */}
+          {!activeStory && categories.length > 1 && (
+            <nav
+              aria-label="AI sections"
+              className="flex flex-col border-b border-rule font-sans sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 dark:border-rule-dark"
+            >
+              <div className="no-scrollbar flex items-center gap-4 overflow-x-auto py-2.5 sm:gap-5">
+                {categories.map((cat) => {
+                  const active = cat === selectedCategory;
+                  const label = cat === 'Saved' ? `Saved (${bookmarks.length})` : cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat)}
+                      className={`whitespace-nowrap border-b-2 pb-1 text-[11px] uppercase tracking-[0.12em] transition sm:tracking-[0.14em] ${
+                        active
+                          ? 'border-ink font-semibold text-ink dark:border-ink-light dark:text-ink-light'
+                          : 'border-transparent text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-3 pb-2.5 sm:pb-0">
+                <div className="relative flex w-full items-center sm:w-auto">
+                  <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted sm:left-2 sm:h-3 sm:w-3 dark:text-ink-lightMuted" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search 15-day archive…"
+                    aria-label="Search 15-day archive"
+                    className="w-full border border-rule bg-white/60 py-1.5 pl-8 pr-8 text-[16px] outline-none placeholder:text-ink-muted/70 focus:border-ink sm:w-52 sm:py-1 sm:pl-7 sm:pr-6 sm:text-[11px] dark:border-rule-dark dark:bg-newsprint-darkAlt dark:placeholder:text-ink-lightMuted/60 dark:focus:border-ink-light"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2 p-0.5 text-ink-muted hover:text-ink sm:right-1.5 dark:text-ink-lightMuted dark:hover:text-ink-light"
+                    >
+                      <X className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="hidden shrink-0 text-[11px] text-ink-muted lg:inline dark:text-ink-lightMuted">
+                  {filteredStories.length} {filteredStories.length === 1 ? 'item' : 'items'}
+                </span>
+              </div>
+            </nav>
+          )}
+
+          {/* Subtle Role Lens Bar */}
+          {!activeStory && loaded && edition.stories.length > 0 && selectedCategory !== 'Saved' && (
+            <div className="flex items-center justify-between gap-2 border-b border-rule/70 py-2 font-sans text-[10.5px] dark:border-rule-dark/70">
+              <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+                <span className="mr-1 shrink-0 uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
+                  Lens:
+                </span>
+                {ROLE_LENS_OPTIONS.map((opt) => {
+                  const active = roleLens === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleChangeRoleLens(opt.id)}
+                      title={opt.hint}
+                      className={`shrink-0 whitespace-nowrap border px-2.5 py-1 uppercase tracking-[0.1em] transition sm:px-2 sm:py-0.5 ${
+                        active
+                          ? 'border-ink bg-ink text-newsprint dark:border-ink-light dark:bg-ink-light dark:text-ink'
+                          : 'border-transparent text-ink-muted hover:border-rule hover:text-ink dark:text-ink-lightMuted dark:hover:border-rule-dark dark:hover:text-ink-light'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="hidden shrink-0 text-ink-muted/85 md:inline dark:text-ink-lightMuted/85">
+                {ROLE_LENS_OPTIONS.find((o) => o.id === roleLens)?.hint}
+              </span>
+            </div>
+          )}
+        </header>
+
+        {/* Non-blocking Fail-Open Notice */}
+        {showErrorBanner && (
+          <div className="mb-6 flex items-center justify-between gap-3 border border-rule bg-newsprint-alt px-4 py-2 font-sans text-xs text-ink-muted dark:border-rule-dark dark:bg-newsprint-darkAlt dark:text-ink-lightMuted">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-accent dark:text-accent-dark" />
+              <span>{edition.lastError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDismissedError(edition.lastError)}
+              className="shrink-0 p-0.5 hover:text-ink dark:hover:text-ink-light"
+              aria-label="Dismiss notice"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* In-App Story Reader Sub-Page */}
+        {activeStory ? (
+            <StoryReader
+              story={activeStory}
+              settings={settings}
+              isWebMode={IS_WEB_BUILD}
+              isBookmarked={bookmarkIds.has(activeStory.url)}
+              relatedStories={relatedStories}
+              onBack={handleCloseStory}
+              onSelectStory={handleOpenStory}
+              onToggleBookmark={handleToggleBookmark}
+              onMarkRead={handleMarkRead}
+              onOpenSettings={() => setDrawerOpen(true)}
+            />
+        ) : !loaded || (edition.stories.length === 0 && edition.isRefreshing) ? (
+          <div className="py-16">
+            <p className="mb-8 text-center font-serif text-lg italic text-ink-muted dark:text-ink-lightMuted">
+              Typesetting today’s AI edition…
+            </p>
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
+              {[0, 1, 2].map((idx) => (
+                <div key={idx} className="space-y-3 border-t border-rule pt-4 dark:border-rule-dark">
+                  <div className="h-2.5 w-16 animate-pulse bg-rule/60 dark:bg-rule-dark" />
+                  <div className="h-6 w-full animate-pulse bg-rule/50 dark:bg-rule-dark/80" />
+                  <div className="h-6 w-4/5 animate-pulse bg-rule/50 dark:bg-rule-dark/80" />
+                  <div className="h-3.5 w-full animate-pulse bg-rule/35 dark:bg-rule-dark/50" />
+                  <div className="h-3.5 w-3/4 animate-pulse bg-rule/35 dark:bg-rule-dark/50" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : !hasAnyStory ? (
+          searchQuery.trim() ? (
+            <div className="mx-auto max-w-md py-20 text-center">
+              <h2 className="font-serif text-2xl font-bold">No matches in your 15-day archive.</h2>
+              <p className="mt-2 font-sans text-xs leading-relaxed text-ink-muted dark:text-ink-lightMuted">
+                Nothing matched “{searchQuery.trim()}” in {selectedCategory === 'All' ? 'all sections' : selectedCategory}.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="mt-6 border border-ink bg-ink px-4 py-2 font-sans text-xs font-medium text-newsprint hover:opacity-90 dark:border-ink-light dark:bg-ink-light dark:text-ink"
+              >
+                Clear search
+              </button>
+            </div>
+          ) : (
+            <div className="mx-auto max-w-md py-20 text-center">
+              <h2 className="font-serif text-2xl font-bold">No AI dispatches on the press yet.</h2>
+              <p className="mt-2 font-sans text-xs leading-relaxed text-ink-muted dark:text-ink-lightMuted">
+                Refresh to pull the latest AI news, Hacker News discussions, GitHub repos, papers, and podcasts.
+              </p>
+              <div className="mt-6 flex items-center justify-center gap-3 font-sans text-xs">
+                <button
+                  type="button"
+                  onClick={handleRefreshNow}
+                  className="inline-flex items-center gap-1.5 border border-ink bg-ink px-4 py-2 font-medium text-newsprint hover:opacity-90 dark:border-ink-light dark:bg-ink-light dark:text-ink"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Fetch Latest AI Edition
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  className="border border-rule px-4 py-2 font-medium hover:border-ink dark:border-rule-dark dark:hover:border-ink-light"
+                >
+                  Configure Sources
+                </button>
+              </div>
+            </div>
+          )
+        ) : (
+          <main>
+            {/* Lead Story (Page 1 spotlight) */}
+            {leadStory && (
+            <article
+              className={`border-b border-rule pb-8 pt-6 transition-opacity dark:border-rule-dark ${
+                readUrls.has(leadStory.url) ? 'opacity-65' : ''
+              }`}
+            >
+              <div
+                className={
+                  leadStory.imageUrl
+                    ? 'grid grid-cols-1 items-start gap-8 lg:grid-cols-12'
+                    : 'max-w-4xl'
+                }
+              >
+                <div className={leadStory.imageUrl ? 'lg:col-span-7' : ''}>
+                  <div className="mb-2.5 flex items-center gap-2 font-sans text-[11px] uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
+                    <span className="font-semibold text-accent dark:text-accent-dark">
+                      {leadStory.category}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatRelativeTime(leadStory.publishedAt)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{leadStory.isAiCurated ? 'Lead Pick' : 'Top Story'}</span>
+                  </div>
+
+                  <h2 className="break-words font-serif text-[1.85rem] font-bold leading-[1.14] tracking-[-0.02em] sm:text-4xl lg:text-[2.6rem]">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenStory(leadStory)}
+                      className="headline-link text-left text-ink dark:text-ink-light"
+                    >
+                      {leadStory.title}
+                    </button>
+                  </h2>
+
+                  {leadStory.digest && (
+                    <p className="mt-4 max-w-2xl font-serif text-[17px] leading-[1.6] text-ink/90 dark:text-ink-light/90">
+                      {leadStory.digest}
+                    </p>
+                  )}
+
+                  <SignalBadges story={leadStory} />
+
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-xs">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenStory(leadStory)}
+                      className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.08em] text-ink hover:underline dark:text-ink-light"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      <span>{leadStory.kind === 'podcast' ? 'Play Episode' : 'Read Brief'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleBookmark(leadStory)}
+                      className={`inline-flex items-center gap-1 uppercase tracking-[0.08em] ${
+                        bookmarkIds.has(leadStory.url)
+                          ? 'font-semibold text-accent dark:text-accent-dark'
+                          : 'text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light'
+                      }`}
+                    >
+                      <Bookmark
+                        className={`h-3.5 w-3.5 ${bookmarkIds.has(leadStory.url) ? 'fill-current' : ''}`}
+                      />
+                      <span>{bookmarkIds.has(leadStory.url) ? 'Saved' : 'Save'}</span>
+                    </button>
+                    <a
+                      href={leadStory.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => handleMarkRead(leadStory.url)}
+                      className="inline-flex items-center gap-1 uppercase tracking-[0.08em] text-ink-muted hover:text-ink hover:underline dark:text-ink-lightMuted dark:hover:text-ink-light"
+                    >
+                      <span>{leadStory.source}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+
+                  <AlsoCovered story={leadStory} onMarkRead={handleMarkRead} />
+                </div>
+
+                {leadStory.imageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenStory(leadStory)}
+                    className="block w-full overflow-hidden border border-rule text-left lg:col-span-5 dark:border-rule-dark"
+                  >
+                    <StoryImage
+                      src={leadStory.imageUrl}
+                      alt={leadStory.title}
+                      className="aspect-[16/10] w-full object-cover grayscale-[25%] transition duration-300 hover:grayscale-0"
+                    />
+                  </button>
+                )}
+              </div>
+            </article>
+            )}
+
+            {/* Structured Daily Picks Shelf (Page 1 of All, no active search) */}
+            {safePage === 1 &&
+              selectedCategory === 'All' &&
+              !searchQuery.trim() &&
+              !showNewOnly &&
+              (dailyPicks.repo || dailyPicks.paper || dailyPicks.podcast) && (
+                <section
+                  aria-label="Daily Picks"
+                  className="grid grid-cols-1 border-b border-rule bg-newsprint-alt/45 md:grid-cols-3 dark:border-rule-dark dark:bg-newsprint-darkAlt/45"
+                >
+                  {[
+                    { label: 'Repo of the Day', story: dailyPicks.repo },
+                    { label: 'Paper of the Day', story: dailyPicks.paper },
+                    { label: 'Listen of the Day', story: dailyPicks.podcast },
+                  ]
+                    .filter((p): p is { label: string; story: CuratedStory } => Boolean(p.story))
+                    .map((pick, idx) => (
+                      <button
+                        key={pick.label}
+                        type="button"
+                        onClick={() => handleOpenStory(pick.story)}
+                        className={`group flex flex-col px-5 py-5 text-left transition hover:bg-newsprint-alt dark:hover:bg-newsprint-darkAlt ${
+                          idx > 0 ? 'border-t border-rule md:border-l md:border-t-0 dark:border-rule-dark' : ''
+                        }`}
+                      >
+                        <div className="font-sans text-[10px] font-semibold uppercase tracking-[0.16em] text-accent dark:text-accent-dark">
+                          {pick.label}
+                        </div>
+                        <div className="mt-1.5 font-serif text-[1.02rem] font-bold leading-snug group-hover:underline">
+                          {pick.story.title}
+                        </div>
+                        <div className="mt-auto flex flex-wrap items-center gap-x-2 pt-2.5 font-sans text-[10.5px] uppercase tracking-[0.06em] text-ink-muted dark:text-ink-lightMuted">
+                          <span>{pick.story.source}</span>
+                          {pick.story.stars ? <span>· ★ {pick.story.stars.toLocaleString()}</span> : null}
+                          {pick.story.points ? <span>· ▲ {pick.story.points}</span> : null}
+                          {pick.story.duration ? <span>· {pick.story.duration}</span> : null}
+                        </div>
+                      </button>
+                    ))}
+                </section>
+              )}
+
+            {/* Secondary Stories Grid */}
+            {secondaryStories.length > 0 && (
+              <section
+                aria-label="More AI dispatches"
+                className="grid grid-cols-1 gap-x-0 md:grid-cols-2 lg:grid-cols-3"
+              >
+                {secondaryStories.map((story, index) => {
+                  const isRead = readUrls.has(story.url);
+                  const isSaved = bookmarkIds.has(story.url);
+                  const dividerClasses = [
+                    index % 2 === 1 ? 'md:border-l md:pl-7' : 'md:pr-7',
+                    index % 3 !== 0 ? 'lg:border-l lg:pl-7' : 'lg:border-l-0 lg:pl-0',
+                    index % 3 !== 2 ? 'lg:pr-7' : 'lg:pr-0',
+                  ].join(' ');
+
+                  return (
+                    <article
+                      key={story.id}
+                      className={`flex flex-col border-b border-rule py-7 transition-opacity dark:border-rule-dark ${dividerClasses} ${
+                        isRead ? 'opacity-60' : ''
+                      }`}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2 font-sans text-[10px] uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
+                        <span className="font-semibold text-accent dark:text-accent-dark">
+                          {story.category}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span>{formatRelativeTime(story.publishedAt)}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleBookmark(story)}
+                            className={`p-0.5 hover:text-ink dark:hover:text-ink-light ${
+                              isSaved ? 'text-accent dark:text-accent-dark' : ''
+                            }`}
+                            title={isSaved ? 'Remove bookmark' : 'Save for later'}
+                            aria-label={isSaved ? 'Remove bookmark' : 'Save story'}
+                          >
+                            <Bookmark className={`h-3 w-3 ${isSaved ? 'fill-current' : ''}`} />
+                          </button>
+                        </div>
+                      </div>
+
+                      <h3 className="break-words font-serif text-[1.2rem] font-bold leading-[1.24] tracking-[-0.01em] sm:text-[1.22rem]">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenStory(story)}
+                          className="headline-link text-left text-ink dark:text-ink-light"
+                        >
+                          {story.title}
+                        </button>
+                      </h3>
+
+                      {story.digest && (
+                        <p className="mt-2.5 flex-1 font-serif text-[14.5px] leading-[1.55] text-ink/85 dark:text-ink-light/85">
+                          {story.digest}
+                        </p>
+                      )}
+
+                      <SignalBadges story={story} />
+
+                      <div className="mt-4 pt-1 font-sans text-[11px]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenStory(story)}
+                            className="inline-flex items-center gap-1 font-semibold uppercase tracking-[0.06em] text-ink hover:underline dark:text-ink-light"
+                          >
+                            <span>{story.kind === 'podcast' ? 'Play episode' : 'Read brief'}</span>
+                          </button>
+                          <a
+                            href={story.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => handleMarkRead(story.url)}
+                            className="inline-flex items-center gap-0.5 uppercase tracking-[0.06em] text-ink-muted hover:text-ink hover:underline dark:text-ink-lightMuted dark:hover:text-ink-light"
+                          >
+                            <span>{story.source}</span>
+                            <ArrowUpRight className="h-3 w-3" />
+                          </a>
+                        </div>
+                        <AlsoCovered story={story} onMarkRead={handleMarkRead} />
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+            )}
+
+            {/* Classic Broadsheet Pagination */}
+            {totalPages > 1 ? (
+              <nav
+                aria-label="Pagination"
+                className="mt-10 flex flex-col items-center gap-3 border-t border-rule pt-6 font-sans text-xs dark:border-rule-dark sm:flex-row sm:justify-between"
+              >
+                <span className="text-[11px] uppercase tracking-[0.12em] text-ink-muted dark:text-ink-lightMuted">
+                  Page {safePage} of {totalPages} · {filteredStories.length} items
+                </span>
+
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  <button
+                    type="button"
+                    disabled={safePage === 1}
+                    onClick={() => handleGoToPage(safePage - 1)}
+                    className="border border-rule px-3.5 py-2 text-[11px] font-medium uppercase tracking-[0.08em] hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:py-1.5 dark:border-rule-dark dark:hover:border-ink-light"
+                  >
+                    Prev
+                  </button>
+
+                  {pageNumbers.map((entry, idx) =>
+                    entry === 'ellipsis' ? (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="px-1.5 text-ink-muted sm:px-2 dark:text-ink-lightMuted"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={entry}
+                        type="button"
+                        onClick={() => handleGoToPage(entry)}
+                        aria-current={entry === safePage ? 'page' : undefined}
+                        className={`min-w-[38px] border px-2 py-2 text-[11px] font-medium transition sm:min-w-[32px] sm:py-1.5 ${
+                          entry === safePage
+                            ? 'border-ink bg-ink text-newsprint dark:border-ink-light dark:bg-ink-light dark:text-ink'
+                            : 'border-rule text-ink-muted hover:border-ink hover:text-ink dark:border-rule-dark dark:text-ink-lightMuted dark:hover:border-ink-light dark:hover:text-ink-light'
+                        }`}
+                      >
+                        {entry}
+                      </button>
+                    )
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={safePage === totalPages}
+                    onClick={() => handleGoToPage(safePage + 1)}
+                    className="border border-rule px-3.5 py-2 text-[11px] font-medium uppercase tracking-[0.08em] hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:py-1.5 dark:border-rule-dark dark:hover:border-ink-light"
+                  >
+                    Next
+                  </button>
+                </div>
+              </nav>
+            ) : (
+              selectedCategory !== 'Saved' && (
+                <div className="mx-auto mt-10 max-w-md py-4 text-center">
+                  <div className="mx-auto mb-3 h-px w-16 bg-rule dark:bg-rule-dark" />
+                  <p className="font-serif text-base italic text-ink-muted dark:text-ink-lightMuted">
+                    {filteredStories.length} {filteredStories.length === 1 ? 'item' : 'items'} in this section — you’re all caught up.
+                  </p>
+                </div>
+              )
+            )}
+          </main>
+        )}
+
+        {/* Quiet Editorial Footer */}
+        <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-4 font-sans text-[11px] text-ink-muted dark:border-rule-dark dark:text-ink-lightMuted">
+          <div className="flex flex-wrap items-center gap-4">
+            <span>Zero backend · Local storage · No tracking</span>
+            <a
+              href={FEEDBACK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+            >
+              Suggest a source
+            </a>
+            {!IS_WEB_BUILD && (
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+              >
+                Sources & optional AI
+              </button>
+            )}
+          </div>
+          <span className="text-[10.5px] tracking-[0.02em] text-ink-muted/85 dark:text-ink-lightMuted/85">
+            Developed and maintained by{' '}
+            <a
+              href="https://ketankapale.netlify.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+            >
+              Ketan Kapale
+            </a>
+          </span>
+        </footer>
+      </div>
+
+      <SettingsDrawer
+        open={drawerOpen}
+        settings={settings}
+        onClose={() => setDrawerOpen(false)}
+        onSave={handleSaveSettings}
+      />
+    </div>
+  );
+}
