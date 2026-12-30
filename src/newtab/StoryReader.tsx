@@ -60,7 +60,7 @@ function ReaderImage({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <figure className="my-7">
+    <figure className="my-5 sm:my-7">
       <div className="overflow-hidden border border-rule dark:border-rule-dark">
         <img
           src={src}
@@ -232,21 +232,22 @@ export function StoryReader({
       </div>
 
       {/* Navigation Bar */}
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3 font-sans text-xs dark:border-rule-dark">
+      <div className="mb-5 flex items-center justify-between gap-3 border-b border-rule pb-3 font-sans text-xs sm:mb-8 dark:border-rule-dark">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 font-medium uppercase tracking-[0.12em] text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium uppercase tracking-[0.1em] text-ink-muted hover:text-ink sm:tracking-[0.12em] dark:text-ink-lightMuted dark:hover:text-ink-light"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Front Page</span>
+          <span className="sm:hidden">Back</span>
+          <span className="hidden sm:inline">Back to Front Page</span>
         </button>
 
-        <div className="flex items-center gap-4">
+        <div className="flex shrink-0 items-center gap-3.5 sm:gap-4">
           <button
             type="button"
             onClick={() => onToggleBookmark(story)}
-            className={`inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.1em] ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap py-1 text-[11px] uppercase tracking-[0.1em] ${
               isBookmarked
                 ? 'font-semibold text-accent dark:text-accent-dark'
                 : 'text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light'
@@ -259,7 +260,7 @@ export function StoryReader({
           <button
             type="button"
             onClick={() => void handleCopyLink()}
-            className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.1em] text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap py-1 text-[11px] uppercase tracking-[0.1em] text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light"
           >
             {copied ? (
               <>
@@ -382,7 +383,7 @@ export function StoryReader({
             preload="metadata"
             src={story.audioUrl}
             onError={() => setAudioError(true)}
-            className="w-full"
+            className="w-full max-w-full"
           />
           {audioError && (
             <p className="mt-2 font-sans text-[11px] text-accent dark:text-accent-dark">
@@ -394,11 +395,11 @@ export function StoryReader({
 
       {/* Editorial Digest Box */}
       {showSeparateDigest && (
-        <aside className="mt-6 border-l-2 border-accent bg-newsprint-alt px-5 py-4 dark:border-accent-dark dark:bg-newsprint-darkAlt">
+        <aside className="mt-6 border-l-2 border-accent bg-newsprint-alt px-4 py-3.5 sm:px-5 sm:py-4 dark:border-accent-dark dark:bg-newsprint-darkAlt">
           <div className="mb-1 font-sans text-[10px] font-semibold uppercase tracking-[0.16em] text-accent dark:text-accent-dark">
             AI Summary
           </div>
-          <p className="font-serif text-[16px] leading-[1.6] text-ink dark:text-ink-light">
+          <p className="break-words font-serif text-[15.5px] leading-[1.6] text-ink sm:text-[16px] dark:text-ink-light">
             {story.digest}
           </p>
         </aside>
@@ -406,21 +407,21 @@ export function StoryReader({
 
       {/* 5-Second "The Gist" Box (zero-token extractive takeaways when AI summary isn't present) */}
       {!showSeparateDigest && gist.points.length >= 2 && (
-        <aside className="mt-6 border border-rule bg-newsprint-alt/75 px-5 py-4 dark:border-rule-dark dark:bg-newsprint-darkAlt/75">
+        <aside className="mt-6 border border-rule bg-newsprint-alt/75 px-4 py-3.5 sm:px-5 sm:py-4 dark:border-rule-dark dark:bg-newsprint-darkAlt/75">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 font-sans text-[10px] font-semibold uppercase tracking-[0.16em]">
             <span className="text-accent dark:text-accent-dark">The Gist · Key Takeaways</span>
             <span className="font-medium text-ink-muted dark:text-ink-lightMuted">
               {gist.verdictLabel}
             </span>
           </div>
-          <ul className="space-y-2 font-serif text-[15.5px] leading-[1.58] text-ink dark:text-ink-light">
+          <ul className="space-y-2 font-serif text-[15px] leading-[1.58] text-ink sm:text-[15.5px] dark:text-ink-light">
             {gist.points.map((point, idx) => (
               <li key={idx} className="flex items-start gap-2.5">
                 <span
                   aria-hidden="true"
                   className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full bg-accent dark:bg-accent-dark"
                 />
-                <span>{point}</span>
+                <span className="min-w-0 break-words">{point}</span>
               </li>
             ))}
           </ul>
@@ -446,7 +447,7 @@ export function StoryReader({
               Show feed summary
             </button>
           </div>
-          <div className="space-y-4 font-serif text-[18px] leading-[1.74] text-ink/92 dark:text-ink-light/92">
+          <div className="space-y-4 break-words font-serif text-[16.5px] leading-[1.7] text-ink/92 sm:text-[18px] sm:leading-[1.74] dark:text-ink-light/92">
             {readerArticle.blocks.map((block, idx) => {
               if (block.tag === 'h2') {
                 return (
@@ -596,7 +597,7 @@ export function StoryReader({
       )}
 
       {/* Source Attribution CTA */}
-      <div className="mt-8 border border-rule bg-newsprint-alt p-5 dark:border-rule-dark dark:bg-newsprint-darkAlt">
+      <div className="mt-8 border border-rule bg-newsprint-alt p-4 sm:p-5 dark:border-rule-dark dark:bg-newsprint-darkAlt">
         <p className="font-sans text-xs text-ink-muted dark:text-ink-lightMuted">
           Always attributed to <strong className="text-ink dark:text-ink-light">{story.source}</strong>. Continue to the original source for full formatting, code blocks, and publisher context.
         </p>
@@ -606,10 +607,10 @@ export function StoryReader({
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => onMarkRead(story.url)}
-            className="inline-flex items-center justify-center gap-1.5 border border-ink bg-ink px-4 py-2.5 font-medium text-newsprint hover:opacity-90 sm:py-2 dark:border-ink-light dark:bg-ink-light dark:text-ink"
+            className="inline-flex min-w-0 items-center justify-center gap-1.5 border border-ink bg-ink px-4 py-2.5 text-center font-medium text-newsprint hover:opacity-90 sm:py-2 dark:border-ink-light dark:bg-ink-light dark:text-ink"
           >
-            <span>{primaryCtaLabel}</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
+            <span className="break-words">{primaryCtaLabel}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
           </a>
 
           {story.discussionUrl && story.discussionUrl !== story.url && (

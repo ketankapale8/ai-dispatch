@@ -9,6 +9,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
 
   html.dark {
@@ -21,6 +22,7 @@
     font-family: Georgia, 'Times New Roman', Times, serif;
     min-height: 100vh;
     overflow-x: hidden;
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
 }
@@ -137,6 +139,21 @@
 
 .dark .drawer-scroll::-webkit-scrollbar-thumb {
   background-color: rgba(168, 163, 151, 0.3);
+}
+
+.safe-page-pad {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-bottom: max(3rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+@media (min-width: 640px) {
+  .safe-page-pad {
+    padding-top: max(1rem, env(safe-area-inset-top));
+    padding-left: max(2rem, env(safe-area-inset-left));
+    padding-right: max(2rem, env(safe-area-inset-right));
+  }
 }
 
 /* Respect OS reduced-motion preference */

@@ -263,7 +263,7 @@ interface AlsoCoveredProps {
 function AlsoCovered({ story, onMarkRead }: AlsoCoveredProps) {
   if (!story.alsoCoveredBy || story.alsoCoveredBy.length === 0) return null;
   return (
-    <div className="mt-2 font-sans text-[11px] leading-snug text-ink-muted dark:text-ink-lightMuted">
+    <div className="mt-2 break-words font-sans text-[11px] leading-snug text-ink-muted dark:text-ink-lightMuted">
       <span>Also covered by: </span>
       {story.alsoCoveredBy.slice(0, 3).map((ref, idx) => (
         <span key={`${ref.source}-${ref.url}`}>
@@ -933,12 +933,12 @@ export function App() {
   const isAiActive = edition.stories.some((s) => s.isAiCurated);
 
   return (
-    <div className="paper-grain min-h-screen bg-newsprint text-ink transition-colors duration-200 dark:bg-newsprint-dark dark:text-ink-light">
-      <div className="mx-auto max-w-[1200px] px-4 pb-14 pt-3 sm:px-8 sm:pt-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))', paddingBottom: 'max(3.5rem, env(safe-area-inset-bottom))' }}>
+    <div className="paper-grain min-h-screen overflow-x-clip bg-newsprint text-ink transition-colors duration-200 dark:bg-newsprint-dark dark:text-ink-light">
+      <div className="safe-page-pad mx-auto max-w-[1200px]">
         {/* Top Utility Strip */}
         <header className="mb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 font-sans text-[11px] text-ink-muted dark:text-ink-lightMuted">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <div className="flex items-start justify-between gap-2 pb-2 font-sans text-[11px] text-ink-muted sm:items-center dark:text-ink-lightMuted">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1.5">
               {IS_WEB_BUILD ? (
                 <span className="inline-flex items-center gap-1.5 border border-rule px-2 py-0.5 uppercase tracking-[0.09em] dark:border-rule-dark">
                   {isAiActive ? (
@@ -1002,24 +1002,26 @@ export function App() {
                     setShowNewOnly((prev) => !prev);
                     setCurrentPage(1);
                   }}
-                  className={`border px-2 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.08em] transition ${
+                  className={`border px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.07em] transition sm:text-[10.5px] sm:tracking-[0.08em] ${
                     showNewOnly
                       ? 'border-accent bg-accent text-newsprint dark:border-accent-dark dark:bg-accent-dark dark:text-ink'
                       : 'border-accent/60 text-accent hover:bg-accent hover:text-newsprint dark:border-accent-dark/60 dark:text-accent-dark dark:hover:bg-accent-dark dark:hover:text-ink'
                   }`}
                 >
-                  {showNewOnly ? `Showing ${newSinceCount} new ×` : `${newSinceCount} new since last visit`}
+                  {showNewOnly ? `Showing ${newSinceCount} new ×` : `${newSinceCount} new`}
+                  <span className="hidden sm:inline">{showNewOnly ? '' : ' since last visit'}</span>
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
               {edition.stories.length > 0 && !activeStory && (
                 <button
                   type="button"
                   onClick={() => void handleCopyBrief()}
-                  className="inline-flex items-center gap-1.5 border border-rule px-2.5 py-1 text-[11px] font-medium hover:border-ink hover:text-ink dark:border-rule-dark dark:hover:border-ink-light dark:hover:text-ink-light"
+                  className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center gap-1.5 border border-rule px-2 py-1 text-[11px] font-medium hover:border-ink hover:text-ink sm:min-h-0 sm:min-w-0 sm:px-2.5 dark:border-rule-dark dark:hover:border-ink-light dark:hover:text-ink-light"
                   title="Copy Top 5 AI Dispatch formatted for Slack, WhatsApp, or Markdown"
+                  aria-label="Copy Top 5 brief"
                 >
                   {briefCopied ? (
                     <>
@@ -1038,12 +1040,13 @@ export function App() {
                 type="button"
                 onClick={handleRefreshNow}
                 disabled={edition.isRefreshing}
-                className="inline-flex items-center gap-1.5 px-2 py-1 hover:bg-newsprint-alt hover:text-ink disabled:opacity-60 dark:hover:bg-newsprint-darkAlt dark:hover:text-ink-light"
+                className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center gap-1.5 px-2 py-1 hover:bg-newsprint-alt hover:text-ink disabled:opacity-60 sm:min-h-0 sm:min-w-0 dark:hover:bg-newsprint-darkAlt dark:hover:text-ink-light"
                 title={
                   IS_WEB_BUILD
                     ? 'Check for a newer edition (auto-updates every 45 minutes)'
                     : 'Refresh AI edition'
                 }
+                aria-label="Refresh edition"
               >
                 {refreshNote === 'updated' || refreshNote === 'latest' ? (
                   <Check className="h-3.5 w-3.5 text-accent dark:text-accent-dark" />
@@ -1064,7 +1067,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void handleToggleTheme()}
-                className="p-1.5 hover:bg-newsprint-alt hover:text-ink dark:hover:bg-newsprint-darkAlt dark:hover:text-ink-light"
+                className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center p-1.5 hover:bg-newsprint-alt hover:text-ink sm:min-h-0 sm:min-w-0 dark:hover:bg-newsprint-darkAlt dark:hover:text-ink-light"
                 title={settings.theme === 'dark' ? 'Switch to light newsprint' : 'Switch to dark newsprint'}
                 aria-label="Toggle color theme"
               >
@@ -1304,11 +1307,11 @@ export function App() {
               <p className="mt-2 font-sans text-xs leading-relaxed text-ink-muted dark:text-ink-lightMuted">
                 Refresh to pull the latest AI news, Hacker News discussions, GitHub repos, papers, and podcasts.
               </p>
-              <div className="mt-6 flex items-center justify-center gap-3 font-sans text-xs">
+              <div className="mt-6 flex flex-col items-stretch justify-center gap-2.5 font-sans text-xs sm:flex-row sm:items-center sm:gap-3">
                 <button
                   type="button"
                   onClick={handleRefreshNow}
-                  className="inline-flex items-center gap-1.5 border border-ink bg-ink px-4 py-2 font-medium text-newsprint hover:opacity-90 dark:border-ink-light dark:bg-ink-light dark:text-ink"
+                  className="inline-flex items-center justify-center gap-1.5 border border-ink bg-ink px-4 py-2.5 font-medium text-newsprint hover:opacity-90 sm:py-2 dark:border-ink-light dark:bg-ink-light dark:text-ink"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Fetch Latest AI Edition
@@ -1316,7 +1319,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(true)}
-                  className="border border-rule px-4 py-2 font-medium hover:border-ink dark:border-rule-dark dark:hover:border-ink-light"
+                  className="border border-rule px-4 py-2.5 font-medium hover:border-ink sm:py-2 dark:border-rule-dark dark:hover:border-ink-light"
                 >
                   Configure Sources
                 </button>
@@ -1444,14 +1447,14 @@ export function App() {
                         key={pick.label}
                         type="button"
                         onClick={() => handleOpenStory(pick.story)}
-                        className={`group flex flex-col px-5 py-5 text-left transition hover:bg-newsprint-alt dark:hover:bg-newsprint-darkAlt ${
+                        className={`group flex min-w-0 flex-col px-4 py-4 text-left transition hover:bg-newsprint-alt sm:px-5 sm:py-5 dark:hover:bg-newsprint-darkAlt ${
                           idx > 0 ? 'border-t border-rule md:border-l md:border-t-0 dark:border-rule-dark' : ''
                         }`}
                       >
                         <div className="font-sans text-[10px] font-semibold uppercase tracking-[0.16em] text-accent dark:text-accent-dark">
                           {pick.label}
                         </div>
-                        <div className="mt-1.5 font-serif text-[1.02rem] font-bold leading-snug group-hover:underline">
+                        <div className="mt-1.5 break-words font-serif text-[1.02rem] font-bold leading-snug group-hover:underline">
                           {pick.story.title}
                         </div>
                         <div className="mt-auto flex flex-wrap items-center gap-x-2 pt-2.5 font-sans text-[10.5px] uppercase tracking-[0.06em] text-ink-muted dark:text-ink-lightMuted">
@@ -1487,7 +1490,7 @@ export function App() {
                       key={story.id}
                       data-story-idx={cardIdx}
                       style={index < 6 ? { animationDelay: `${index * 35}ms` } : undefined}
-                      className={`press-stagger flex flex-col border-b border-rule py-7 transition-opacity dark:border-rule-dark ${dividerClasses} ${
+                      className={`press-stagger flex min-w-0 flex-col border-b border-rule py-6 transition-opacity sm:py-7 dark:border-rule-dark ${dividerClasses} ${
                         isRead ? 'opacity-60' : ''
                       } ${isFocused ? 'bg-newsprint-alt/70 ring-1 ring-inset ring-ink/35 dark:bg-newsprint-darkAlt/70 dark:ring-ink-light/35' : ''}`}
                     >
@@ -1522,7 +1525,7 @@ export function App() {
                       </h3>
 
                       {story.digest && (
-                        <p className="mt-2.5 flex-1 font-serif text-[14.5px] leading-[1.55] text-ink/85 dark:text-ink-light/85">
+                        <p className="mt-2.5 flex-1 break-words font-serif text-[14.5px] leading-[1.55] text-ink/85 dark:text-ink-light/85">
                           {story.digest}
                         </p>
                       )}
@@ -1534,7 +1537,7 @@ export function App() {
                           <button
                             type="button"
                             onClick={() => handleOpenStory(story)}
-                            className="inline-flex items-center gap-1 font-semibold uppercase tracking-[0.06em] text-ink hover:underline dark:text-ink-light"
+                            className="inline-flex shrink-0 items-center gap-1 font-semibold uppercase tracking-[0.06em] text-ink hover:underline dark:text-ink-light"
                           >
                             <span>{story.kind === 'podcast' ? 'Play episode' : 'Read brief'}</span>
                           </button>
@@ -1543,10 +1546,10 @@ export function App() {
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={() => handleMarkRead(story.url)}
-                            className="inline-flex items-center gap-0.5 uppercase tracking-[0.06em] text-ink-muted hover:text-ink hover:underline dark:text-ink-lightMuted dark:hover:text-ink-light"
+                            className="inline-flex min-w-0 max-w-full items-center gap-0.5 uppercase tracking-[0.06em] text-ink-muted hover:text-ink hover:underline dark:text-ink-lightMuted dark:hover:text-ink-light"
                           >
-                            <span>{story.source}</span>
-                            <ArrowUpRight className="h-3 w-3" />
+                            <span className="truncate">{story.source}</span>
+                            <ArrowUpRight className="h-3 w-3 shrink-0" />
                           </a>
                         </div>
                         <AlsoCovered story={story} onMarkRead={handleMarkRead} />
@@ -1557,22 +1560,22 @@ export function App() {
               </section>
             )}
 
-            {/* Classic Broadsheet Pagination */}
+            {/* Classic Broadsheet Pagination (single hairline rule above via last card's border-b) */}
             {totalPages > 1 ? (
               <nav
                 aria-label="Pagination"
-                className="mt-10 flex flex-col items-center gap-3 border-t border-rule pt-6 font-sans text-xs dark:border-rule-dark sm:flex-row sm:justify-between"
+                className="flex flex-col items-center gap-3 pb-2 pt-7 font-sans text-xs sm:flex-row sm:justify-between"
               >
                 <span className="text-[11px] uppercase tracking-[0.12em] text-ink-muted dark:text-ink-lightMuted">
                   Page {safePage} of {totalPages} · {filteredStories.length} items
                 </span>
 
-                <div className="flex flex-wrap items-center justify-center gap-1">
+                <div className="flex flex-wrap items-center justify-center gap-0.5 sm:gap-1">
                   <button
                     type="button"
                     disabled={safePage === 1}
                     onClick={() => handleGoToPage(safePage - 1)}
-                    className="border border-rule px-3.5 py-2 text-[11px] font-medium uppercase tracking-[0.08em] hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:py-1.5 dark:border-rule-dark dark:hover:border-ink-light"
+                    className="border border-rule px-2 py-1.5 text-[10.5px] font-medium uppercase tracking-[0.05em] hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-[11px] sm:tracking-[0.08em] dark:border-rule-dark dark:hover:border-ink-light"
                   >
                     Prev
                   </button>
@@ -1581,7 +1584,7 @@ export function App() {
                     entry === 'ellipsis' ? (
                       <span
                         key={`ellipsis-${idx}`}
-                        className="px-1.5 text-ink-muted sm:px-2 dark:text-ink-lightMuted"
+                        className="px-0.5 text-ink-muted sm:px-2 dark:text-ink-lightMuted"
                       >
                         …
                       </span>
@@ -1591,7 +1594,7 @@ export function App() {
                         type="button"
                         onClick={() => handleGoToPage(entry)}
                         aria-current={entry === safePage ? 'page' : undefined}
-                        className={`min-w-[38px] border px-2 py-2 text-[11px] font-medium transition sm:min-w-[32px] sm:py-1.5 ${
+                        className={`min-w-[28px] border px-1.5 py-1.5 text-[10.5px] font-medium transition sm:min-w-[32px] sm:px-2 sm:text-[11px] ${
                           entry === safePage
                             ? 'border-ink bg-ink text-newsprint dark:border-ink-light dark:bg-ink-light dark:text-ink'
                             : 'border-rule text-ink-muted hover:border-ink hover:text-ink dark:border-rule-dark dark:text-ink-lightMuted dark:hover:border-ink-light dark:hover:text-ink-light'
@@ -1606,7 +1609,7 @@ export function App() {
                     type="button"
                     disabled={safePage === totalPages}
                     onClick={() => handleGoToPage(safePage + 1)}
-                    className="border border-rule px-3.5 py-2 text-[11px] font-medium uppercase tracking-[0.08em] hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:py-1.5 dark:border-rule-dark dark:hover:border-ink-light"
+                    className="border border-rule px-2 py-1.5 text-[10.5px] font-medium uppercase tracking-[0.05em] hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-[11px] sm:tracking-[0.08em] dark:border-rule-dark dark:hover:border-ink-light"
                   >
                     Next
                   </button>
@@ -1625,56 +1628,64 @@ export function App() {
           </main>
         )}
 
-        {/* Quiet Editorial Footer */}
-        <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-4 font-sans text-[11px] text-ink-muted dark:border-rule-dark dark:text-ink-lightMuted">
-          <div className="flex flex-wrap items-center gap-4">
-            <span>Zero backend · Local storage · No tracking</span>
-            <a
-              href={FEEDBACK_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
-            >
-              Suggest a source
-            </a>
-            {IS_WEB_BUILD && (
-              <>
-                <a
-                  href="./feed.xml"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
-                >
-                  RSS
-                </a>
-                <a
-                  href="./ai-dispatch.opml"
-                  download="ai-dispatch.opml"
-                  className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
-                >
-                  OPML
-                </a>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setShortcutsOpen((prev) => !prev)}
-              className="hidden underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink sm:inline dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
-              title="Keyboard shortcuts (?)"
-            >
-              Shortcuts (?)
-            </button>
-            {!IS_WEB_BUILD && (
+        {/* Quiet Editorial Footer — cleanly stacked on mobile, single row on desktop */}
+        <footer className="mt-6 flex flex-col items-center gap-2.5 border-t border-rule pt-5 text-center font-sans text-[11px] text-ink-muted sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-y-2 sm:pt-4 sm:text-left dark:border-rule-dark dark:text-ink-lightMuted">
+          <div className="flex flex-col items-center gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1">
+            <span className="whitespace-nowrap">Zero backend · Local storage · No tracking</span>
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+              <a
+                href={FEEDBACK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+              >
+                Suggest a source
+              </a>
+              {IS_WEB_BUILD && (
+                <>
+                  <span aria-hidden="true" className="text-rule dark:text-rule-dark">
+                    ·
+                  </span>
+                  <a
+                    href="./feed.xml"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                  >
+                    RSS
+                  </a>
+                  <span aria-hidden="true" className="text-rule dark:text-rule-dark">
+                    ·
+                  </span>
+                  <a
+                    href="./ai-dispatch.opml"
+                    download="ai-dispatch.opml"
+                    className="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                  >
+                    OPML
+                  </a>
+                </>
+              )}
               <button
                 type="button"
-                onClick={() => setDrawerOpen(true)}
-                className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                onClick={() => setShortcutsOpen((prev) => !prev)}
+                className="hidden whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink sm:inline dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                title="Keyboard shortcuts (?)"
               >
-                Sources & optional AI
+                Shortcuts (?)
               </button>
-            )}
+              {!IS_WEB_BUILD && (
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  className="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                >
+                  Sources & optional AI
+                </button>
+              )}
+            </div>
           </div>
-          <span className="text-[10.5px] tracking-[0.02em] text-ink-muted/85 dark:text-ink-lightMuted/85">
+          <span className="whitespace-nowrap text-[10.5px] tracking-[0.02em] text-ink-muted/85 dark:text-ink-lightMuted/85">
             Developed and maintained by{' '}
             <a
               href="https://ketankapale.netlify.app/"

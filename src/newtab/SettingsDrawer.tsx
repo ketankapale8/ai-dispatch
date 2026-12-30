@@ -243,7 +243,7 @@ export function SettingsDrawer({ open, settings, onClose, onSave }: SettingsDraw
       {/* Drawer */}
       <aside className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-rule bg-newsprint font-sans text-ink shadow-2xl dark:border-rule-dark dark:bg-newsprint-dark dark:text-ink-light">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-rule px-6 py-4 dark:border-rule-dark">
+        <div className="flex items-center justify-between border-b border-rule px-4 py-4 sm:px-6 dark:border-rule-dark">
           <div>
             <h2 className="font-serif text-xl font-bold tracking-tight">Edition Settings</h2>
             <p className="mt-0.5 text-xs text-ink-muted dark:text-ink-lightMuted">
@@ -261,7 +261,7 @@ export function SettingsDrawer({ open, settings, onClose, onSave }: SettingsDraw
         </div>
 
         {/* Scrollable body */}
-        <div className="drawer-scroll flex-1 space-y-8 overflow-y-auto px-6 py-6">
+        <div className="drawer-scroll flex-1 space-y-8 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
           {/* Section 1: AI Sections & Live Sources */}
           <section className="space-y-3">
             <div className="flex items-baseline justify-between border-b border-rule pb-1.5 dark:border-rule-dark">
@@ -376,12 +376,12 @@ export function SettingsDrawer({ open, settings, onClose, onSave }: SettingsDraw
                   }
                 }}
                 placeholder="Add topic (e.g., Robotics, Design)"
-                className="flex-1 border border-rule bg-white/70 px-3 py-1.5 text-xs outline-none focus:border-ink dark:border-rule-dark dark:bg-newsprint-darkAlt dark:focus:border-ink-light"
+                className="min-w-0 flex-1 border border-rule bg-white/70 px-3 py-1.5 text-xs outline-none focus:border-ink dark:border-rule-dark dark:bg-newsprint-darkAlt dark:focus:border-ink-light"
               />
               <button
                 type="button"
                 onClick={handleAddTopic}
-                className="inline-flex items-center gap-1 border border-ink px-3 py-1.5 text-xs font-medium hover:bg-ink hover:text-newsprint dark:border-ink-light dark:hover:bg-ink-light dark:hover:text-ink"
+                className="inline-flex shrink-0 items-center gap-1 border border-ink px-3 py-1.5 text-xs font-medium hover:bg-ink hover:text-newsprint dark:border-ink-light dark:hover:bg-ink-light dark:hover:text-ink"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add
@@ -585,12 +585,12 @@ export function SettingsDrawer({ open, settings, onClose, onSave }: SettingsDraw
                   value={feedUrl}
                   onChange={(e) => setFeedUrl(e.target.value)}
                   placeholder="https://example.com/rss.xml"
-                  className="flex-1 border border-rule bg-white/70 px-2.5 py-1.5 text-xs outline-none focus:border-ink dark:border-rule-dark dark:bg-newsprint-darkAlt dark:focus:border-ink-light"
+                  className="min-w-0 flex-1 border border-rule bg-white/70 px-2.5 py-1.5 text-xs outline-none focus:border-ink dark:border-rule-dark dark:bg-newsprint-darkAlt dark:focus:border-ink-light"
                 />
                 <button
                   type="button"
                   onClick={handleAddFeed}
-                  className="inline-flex items-center gap-1 border border-ink px-3 py-1.5 text-xs font-medium hover:bg-ink hover:text-newsprint dark:border-ink-light dark:hover:bg-ink-light dark:hover:text-ink"
+                  className="inline-flex shrink-0 items-center gap-1 border border-ink px-3 py-1.5 text-xs font-medium hover:bg-ink hover:text-newsprint dark:border-ink-light dark:hover:bg-ink-light dark:hover:text-ink"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add
@@ -657,16 +657,16 @@ export function SettingsDrawer({ open, settings, onClose, onSave }: SettingsDraw
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule bg-newsprint-alt px-6 py-4 dark:border-rule-dark dark:bg-newsprint-darkAlt">
+        <div className="flex flex-col-reverse gap-3 border-t border-rule bg-newsprint-alt px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:px-6 sm:py-4 dark:border-rule-dark dark:bg-newsprint-darkAlt">
           <a
             href={FEEDBACK_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[11px] text-ink-muted underline decoration-rule underline-offset-2 hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light"
+            className="text-center text-[11px] text-ink-muted underline decoration-rule underline-offset-2 hover:text-ink sm:text-left dark:text-ink-lightMuted dark:hover:text-ink-light"
           >
             Suggest a source / feedback
           </a>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2">
           <button
             type="button"
             disabled={saving}
