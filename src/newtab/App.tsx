@@ -1100,12 +1100,20 @@ export function App() {
             >
               {BRAND_MASTHEAD_TITLE}
             </button>
-            <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-sans text-[10px] uppercase tracking-[0.12em] text-ink-muted sm:gap-x-3 sm:text-[11px] sm:tracking-[0.14em] dark:text-ink-lightMuted">
+            <div className="mt-2 flex flex-col items-center justify-center gap-x-2 gap-y-1 font-sans text-[10px] uppercase tracking-[0.12em] text-ink-muted sm:flex-row sm:flex-wrap sm:text-[11px] sm:tracking-[0.14em] dark:text-ink-lightMuted">
               <span>{formatDateline(new Date())}</span>
-              <span aria-hidden="true" className="hidden sm:inline">·</span>
-              <span className="w-full sm:w-auto">
-                {IS_WEB_BUILD ? BRAND_TAGLINE_WEB : BRAND_TAGLINE}
-              </span>
+              {(IS_WEB_BUILD ? BRAND_TAGLINE_WEB : BRAND_TAGLINE)
+                .split('·')
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .map((part) => (
+                  <span key={part} className="inline-flex items-center gap-x-2">
+                    <span aria-hidden="true" className="hidden sm:inline">
+                      ·
+                    </span>
+                    <span>{part}</span>
+                  </span>
+                ))}
             </div>
           </div>
 
