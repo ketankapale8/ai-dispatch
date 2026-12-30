@@ -299,6 +299,7 @@ export function App() {
   const [lastVisitAt, setLastVisitAt] = useState<number | null>(null);
   const [showNewOnly, setShowNewOnly] = useState<boolean>(false);
   const [briefCopied, setBriefCopied] = useState<boolean>(false);
+  const [refreshNote, setRefreshNote] = useState<'updated' | 'latest' | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [activeStoryId, setActiveStoryId] = useState<string | null>(() => readStoryIdFromHash());
@@ -853,24 +854,29 @@ export function App() {
 
   const handleRefreshNow = useCallback(() => {
     setDismissedError(null);
+    setRefreshNote(null);
     if (!globalThis.chrome?.runtime?.sendMessage) {
       if (IS_WEB_BUILD) {
+        const prevFetched = edition.lastFetchedAt ?? 0;
         setEdition((prev) => ({ ...prev, isRefreshing: true }));
         void fetch(`./edition.json?t=${Date.now()}`)
           .then((r) => (r.ok ? (r.json() as Promise<Partial<EditionState>>) : Promise.reject(new Error(`HTTP ${r.status}`))))
-          .then((data) =>
+          .then((data) => {
+            const nextFetched = typeof data.lastFetchedAt === 'number' ? data.lastFetchedAt : 0;
             setEdition({
               ...INITIAL_EDITION,
               ...data,
               stories: Array.isArray(data.stories) ? data.stories : [],
               isRefreshing: false,
-            })
-          )
+            });
+            setRefreshNote(nextFetched > prevFetched ? 'updated' : 'latest');
+            window.setTimeout(() => setRefreshNote(null), 3000);
+          })
           .catch(() =>
             setEdition((prev) => ({
               ...prev,
               isRefreshing: false,
-              lastError: 'Could not refresh the latest edition right now.',
+              lastError: 'Could not check for a newer edition right now.',
             }))
           );
         return;
@@ -885,7 +891,7 @@ export function App() {
     }
     setEdition((prev) => ({ ...prev, isRefreshing: true }));
     void sendBackgroundMessage({ type: 'REFRESH_NOW' });
-  }, [settings]);
+  }, [settings, edition.lastFetchedAt]);
 
   const handleToggleTheme = useCallback(async () => {
     const nextTheme = settings.theme === 'dark' ? 'light' : 'dark';
@@ -1033,10 +1039,26 @@ export function App() {
                 onClick={handleRefreshNow}
                 disabled={edition.isRefreshing}
                 className="inline-flex items-center gap-1.5 px-2 py-1 hover:bg-newsprint-alt hover:text-ink disabled:opacity-60 dark:hover:bg-newsprint-darkAlt dark:hover:text-ink-light"
-                title="Refresh AI edition"
+                title={
+                  IS_WEB_BUILD
+                    ? 'Check for a newer edition (auto-updates every 45 minutes)'
+                    : 'Refresh AI edition'
+                }
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${edition.isRefreshing ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">{edition.isRefreshing ? 'Refreshing…' : 'Refresh'}</span>
+                {refreshNote === 'updated' || refreshNote === 'latest' ? (
+                  <Check className="h-3.5 w-3.5 text-accent dark:text-accent-dark" />
+                ) : (
+                  <RefreshCw className={`h-3.5 w-3.5 ${edition.isRefreshing ? 'animate-spin' : ''}`} />
+                )}
+                <span className="hidden sm:inline">
+                  {edition.isRefreshing
+                    ? 'Checking…'
+                    : refreshNote === 'updated'
+                      ? 'New edition!'
+                      : refreshNote === 'latest'
+                        ? 'Up to date'
+                        : 'Refresh'}
+                </span>
               </button>
 
               <button
