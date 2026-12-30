@@ -20,6 +20,7 @@ import {
 import {
   BRAND_MASTHEAD_TITLE,
   BRAND_TAGLINE,
+  BRAND_TAGLINE_WEB,
   DEFAULT_SETTINGS,
   FEEDBACK_URL,
   INITIAL_EDITION,
@@ -594,8 +595,26 @@ export function App() {
     return filteredStories.slice(start, start + NEXT_PAGE_SIZE);
   }, [filteredStories, safePage]);
 
+  const showDailyPicks =
+    safePage === 1 &&
+    selectedCategory === 'All' &&
+    !searchQuery.trim() &&
+    !showNewOnly &&
+    Boolean(dailyPicks.repo || dailyPicks.paper || dailyPicks.podcast);
+
+  const pickedUrls = useMemo(() => {
+    const set = new Set<string>();
+    if (dailyPicks.repo) set.add(dailyPicks.repo.url);
+    if (dailyPicks.paper) set.add(dailyPicks.paper.url);
+    if (dailyPicks.podcast) set.add(dailyPicks.podcast.url);
+    return set;
+  }, [dailyPicks]);
+
   const leadStory = safePage === 1 ? (pageStories[0] ?? null) : null;
-  const secondaryStories = safePage === 1 ? pageStories.slice(1) : pageStories;
+  const rawSecondary = safePage === 1 ? pageStories.slice(1) : pageStories;
+  const secondaryStories = showDailyPicks
+    ? rawSecondary.filter((s) => !pickedUrls.has(s.url))
+    : rawSecondary;
   const hasAnyStory = filteredStories.length > 0;
   const pageNumbers = useMemo(() => buildPageNumbers(safePage, totalPages), [safePage, totalPages]);
 
@@ -859,7 +878,9 @@ export function App() {
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-sans text-[10px] uppercase tracking-[0.12em] text-ink-muted sm:gap-x-3 sm:text-[11px] sm:tracking-[0.14em] dark:text-ink-lightMuted">
               <span>{formatDateline(new Date())}</span>
               <span aria-hidden="true" className="hidden sm:inline">·</span>
-              <span className="w-full sm:w-auto">{BRAND_TAGLINE}</span>
+              <span className="w-full sm:w-auto">
+                {IS_WEB_BUILD ? BRAND_TAGLINE_WEB : BRAND_TAGLINE}
+              </span>
             </div>
           </div>
 
@@ -1141,11 +1162,7 @@ export function App() {
             )}
 
             {/* Structured Daily Picks Shelf (Page 1 of All, no active search) */}
-            {safePage === 1 &&
-              selectedCategory === 'All' &&
-              !searchQuery.trim() &&
-              !showNewOnly &&
-              (dailyPicks.repo || dailyPicks.paper || dailyPicks.podcast) && (
+            {showDailyPicks && (
                 <section
                   aria-label="Daily Picks"
                   className="grid grid-cols-1 border-b border-rule bg-newsprint-alt/45 md:grid-cols-3 dark:border-rule-dark dark:bg-newsprint-darkAlt/45"

@@ -71,7 +71,11 @@ function cleanText(raw: string): string {
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]+>/g, ' ');
-  return decodeHtmlEntities(stripped).replace(/\s+/g, ' ').trim();
+  return decodeHtmlEntities(stripped)
+    .replace(/\s+/g, ' ')
+    // Strip verbose arXiv RSS metadata prefix so research cards start with the actual abstract.
+    .replace(/^arXiv:\S+\s+Announce Type:\s*[\w-]+\s+Abstract:\s*/i, '')
+    .trim();
 }
 
 function cleanExcerpt(raw: string): string {
@@ -83,7 +87,12 @@ function cleanExcerpt(raw: string): string {
     .replace(/<[^>]+>/g, ' ');
   const paragraphs = decodeHtmlEntities(withBreaks)
     .split(/\n{2,}/)
-    .map((p) => p.replace(/\s+/g, ' ').trim())
+    .map((p) =>
+      p
+        .replace(/\s+/g, ' ')
+        .replace(/^arXiv:\S+\s+Announce Type:\s*[\w-]+\s+Abstract:\s*/i, '')
+        .trim()
+    )
     .filter((p) => p.length > 0);
   const joined = paragraphs.join('\n\n');
   if (joined.length <= MAX_EXCERPT_LENGTH) return joined;

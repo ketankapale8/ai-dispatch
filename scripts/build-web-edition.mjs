@@ -136,7 +136,10 @@ const BOILERPLATE_SENTENCE_RE =
   /^(read more|continue reading|click here|subscribe|sign up|follow us|share this|listen now|watch now|in this episode,?\s*we|sponsored by|appeared first on|the post .* appeared first|comments$)/i;
 
 function extractCleanSummary(story) {
-  const source = (story.fullExcerpt || story.snippet || '').replace(/\s+/g, ' ').trim();
+  const source = (story.fullExcerpt || story.snippet || '')
+    .replace(/\s+/g, ' ')
+    .replace(/^arXiv:\S+\s+Announce Type:\s*[\w-]+\s+Abstract:\s*/i, '')
+    .trim();
   if (!source) return story.digest || '';
   if (story.kind === 'hn' && source.startsWith('Trending AI discussion on Hacker News')) {
     return source;

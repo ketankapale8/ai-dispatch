@@ -8,6 +8,7 @@ import type {
 
 export const BRAND_MASTHEAD_TITLE = 'AI DISPATCH';
 export const BRAND_TAGLINE = 'Your Independent AI Dispatch · Updated Every 15 Minutes';
+export const BRAND_TAGLINE_WEB = 'Your Independent AI Dispatch · Updated Every 45 Minutes';
 
 export const FEEDBACK_URL =
   'https://github.com/ketankapale8/ai-dispatch/issues/new?title=Source%20suggestion%3A%20&body=Source%20name%3A%0AFeed%20URL%3A%0ASection%20(AI%20News%2C%20Newsletters%2C%20Papers%2C%20Podcasts)%3A%0A';
