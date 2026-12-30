@@ -168,6 +168,87 @@ function formatCompact(n: number): string {
   return String(n);
 }
 
+export interface StoryGist {
+  points: string[];
+  readingMinutes: number | null;
+  verdictLabel: string;
+}
+
+const GIST_SKIP_RE =
+  /^(read more|continue reading|click here|subscribe|sign up|follow us|share this|listen now|watch now|comments|topics:|note:|update:|appeared first on|the post .* appeared first)/i;
+
+const GIST_SIGNAL_RE =
+  /\b(\d+%|[$€£]\d+|\d+[kmb]?\b|percent|billion|million|benchmark|release[sd]?|launch(?:ed|es)?|open[- ]source|new|paper|study|found|show[sn]?|report[sd]?|faster|cheaper|reduce[sd]?|improv(?:e|es|ed)|model|agent|api|weights|eval|security|bug|fix|law|policy|court|research)\b/i;
+
+// Pure local, zero-token extractive gist so readers can scan 2–3 key points
+// in 5 seconds and decide whether to click through to the original source.
+export function buildStoryGist(story: CuratedStory): StoryGist {
+  const fullText = (story.fullExcerpt || story.digest || story.snippet || '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const words = fullText ? fullText.split(/\s+/).length : 0;
+  const readingMinutes =
+    story.kind === 'podcast' || story.kind === 'repo'
+      ? null
+      : words >= 60
+        ? Math.max(1, Math.round(words / 220))
+        : null;
+
+  const verdictLabel =
+    story.kind === 'podcast'
+      ? story.duration
+        ? `Podcast · ${story.duration} listen`
+        : 'Podcast episode'
+      : story.kind === 'repo'
+        ? 'Open-source repository'
+        : story.kind === 'paper'
+          ? 'Research paper abstract'
+          : readingMinutes && readingMinutes >= 3
+            ? `Deep excerpt · ~${readingMinutes} min read`
+            : 'Quick read · summary below';
+
+  if (fullText.length < 180) {
+    return { points: [], readingMinutes, verdictLabel };
+  }
+
+  const rawSentences = fullText
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"“‘])/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 40 && s.length <= 260 && !GIST_SKIP_RE.test(s));
+
+  if (rawSentences.length < 2) {
+    return { points: [], readingMinutes, verdictLabel };
+  }
+
+  // Score sentences by factual/action signal density + ideal concise length,
+  // keeping original reading order for the picked top 3 takeaways.
+  const scored = rawSentences.map((text, idx) => {
+    let score = 0;
+    if (idx === 0) score += 2.2; // lead sentence usually states the thesis
+    if (idx === 1) score += 0.8;
+    const signalHits = (text.match(new RegExp(GIST_SIGNAL_RE.source, 'gi')) ?? []).length;
+    score += Math.min(3.5, signalHits * 0.9);
+    if (text.length >= 70 && text.length <= 185) score += 1.2;
+    if (text.endsWith('?')) score -= 1.0; // rhetorical questions are weak takeaways
+    return { text, idx, score };
+  });
+
+  const topPicked = scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, Math.min(3, scored.length))
+    .sort((a, b) => a.idx - b.idx)
+    .map((item) => item.text);
+
+  // Only show the gist box when it meaningfully summarizes (at least 2 distinct points).
+  return {
+    points: topPicked.length >= 2 ? topPicked : [],
+    readingMinutes,
+    verdictLabel,
+  };
+}
+
 export function formatMorningBrief(
   stories: CuratedStory[],
   picks: DailyPicks,

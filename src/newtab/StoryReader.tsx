@@ -13,7 +13,7 @@ import {
   Star,
 } from 'lucide-react';
 import type { CuratedStory, UserSettings } from '../shared/types';
-import { getSourceBalance } from './briefing';
+import { buildStoryGist, getSourceBalance } from './briefing';
 import { loadReaderView, type ReaderArticle } from './readerView';
 import { runStoryAiLens, type StoryLensMode } from './storyAi';
 
@@ -152,7 +152,17 @@ export function StoryReader({
 
   const coverageCount = 1 + (story.alsoCoveredBy?.length ?? 0);
   const balance = getSourceBalance(story);
+  const gist = buildStoryGist(story);
   const canTryReaderView = !isWebMode && story.kind !== 'podcast' && story.kind !== 'repo';
+
+  const gistCharLen = gist.points.join(' ').length;
+  const bodyCharLen = paragraphs.join(' ').length;
+  const hideRedundantExcerpt =
+    !readerArticle &&
+    !showSeparateDigest &&
+    gist.points.length >= 2 &&
+    bodyCharLen > 0 &&
+    bodyCharLen <= gistCharLen * 1.25;
 
   const handleCopyLink = async () => {
     try {
@@ -386,11 +396,34 @@ export function StoryReader({
       {showSeparateDigest && (
         <aside className="mt-6 border-l-2 border-accent bg-newsprint-alt px-5 py-4 dark:border-accent-dark dark:bg-newsprint-darkAlt">
           <div className="mb-1 font-sans text-[10px] font-semibold uppercase tracking-[0.16em] text-accent dark:text-accent-dark">
-            Editorial Brief
+            AI Summary
           </div>
           <p className="font-serif text-[16px] leading-[1.6] text-ink dark:text-ink-light">
             {story.digest}
           </p>
+        </aside>
+      )}
+
+      {/* 5-Second "The Gist" Box (zero-token extractive takeaways when AI summary isn't present) */}
+      {!showSeparateDigest && gist.points.length >= 2 && (
+        <aside className="mt-6 border border-rule bg-newsprint-alt/75 px-5 py-4 dark:border-rule-dark dark:bg-newsprint-darkAlt/75">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 font-sans text-[10px] font-semibold uppercase tracking-[0.16em]">
+            <span className="text-accent dark:text-accent-dark">The Gist · Key Takeaways</span>
+            <span className="font-medium text-ink-muted dark:text-ink-lightMuted">
+              {gist.verdictLabel}
+            </span>
+          </div>
+          <ul className="space-y-2 font-serif text-[15.5px] leading-[1.58] text-ink dark:text-ink-light">
+            {gist.points.map((point, idx) => (
+              <li key={idx} className="flex items-start gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full bg-accent dark:bg-accent-dark"
+                />
+                <span>{point}</span>
+              </li>
+            ))}
+          </ul>
         </aside>
       )}
 
@@ -450,7 +483,7 @@ export function StoryReader({
             })}
           </div>
         </div>
-      ) : (
+      ) : hideRedundantExcerpt ? null : (
         <div className="mt-6 space-y-4 break-words font-serif text-[16.5px] leading-[1.7] text-ink/92 sm:text-[18px] sm:leading-[1.72] dark:text-ink-light/92">
           {paragraphs.length > 0 ? (
             paragraphs.map((para, idx) => <p key={idx}>{para}</p>)
