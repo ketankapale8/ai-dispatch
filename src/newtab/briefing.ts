@@ -2,12 +2,95 @@ import type { CuratedStory } from '../shared/types';
 
 export type RoleLens = 'all' | 'builders' | 'researchers' | 'founders';
 
+export type TimeWindow = 'today' | 'week' | 'all';
+
+export type SourceGroup = 'primary' | 'independent' | 'media';
+
 export const ROLE_LENS_OPTIONS: Array<{ id: RoleLens; label: string; hint: string }> = [
   { id: 'all', label: 'All Readers', hint: 'Balanced front page across all AI formats' },
   { id: 'builders', label: 'Builders', hint: 'Prioritizes GitHub repos, HN, tools & engineering' },
   { id: 'researchers', label: 'Researchers', hint: 'Prioritizes papers, benchmarks & model weights' },
   { id: 'founders', label: 'Founders', hint: 'Prioritizes launches, newsletters, podcasts & strategy' },
 ];
+
+export const TIME_WINDOW_OPTIONS: Array<{ id: TimeWindow; label: string; ms: number | null }> = [
+  { id: 'today', label: 'Today', ms: 24 * 60 * 60 * 1000 },
+  { id: 'week', label: 'This Week', ms: 7 * 24 * 60 * 60 * 1000 },
+  { id: 'all', label: '15 Days', ms: null },
+];
+
+const PRIMARY_SOURCE_RE =
+  /\b(openai|google ai|hugging\s*face|nvidia|aws machine learning|arxiv|github|anthropic|deepmind|meta ai)\b/i;
+
+const MEDIA_SOURCE_RE =
+  /\b(the verge|techcrunch|ars technica|wired|mit tech review|hard fork|cnbc|bbc|npr|venturebeat|reuters|bloomberg)\b/i;
+
+export function classifySourceGroup(sourceName: string): SourceGroup {
+  if (PRIMARY_SOURCE_RE.test(sourceName)) return 'primary';
+  if (MEDIA_SOURCE_RE.test(sourceName)) return 'media';
+  return 'independent';
+}
+
+export interface SourceBalance {
+  groups: SourceGroup[];
+  hasPrimary: boolean;
+  hasIndependent: boolean;
+  hasMedia: boolean;
+  sourceCount: number;
+  isBlindspot: boolean;
+}
+
+export function getSourceBalance(story: CuratedStory): SourceBalance {
+  const names = new Set<string>([story.source]);
+  for (const ref of story.alsoCoveredBy ?? []) {
+    if (ref.source) names.add(ref.source);
+  }
+
+  let hasPrimary = false;
+  let hasIndependent = false;
+  let hasMedia = false;
+
+  for (const name of names) {
+    const group = classifySourceGroup(name);
+    if (group === 'primary') hasPrimary = true;
+    else if (group === 'media') hasMedia = true;
+    else hasIndependent = true;
+  }
+
+  const groups: SourceGroup[] = [];
+  if (hasPrimary) groups.push('primary');
+  if (hasIndependent) groups.push('independent');
+  if (hasMedia) groups.push('media');
+
+  // Ground News-style AI Blindspot: strong lab/community traction with zero mainstream tech media coverage.
+  const highCommunitySignal =
+    (story.kind === 'hn' && (story.points ?? 0) >= 100) ||
+    (story.kind === 'repo' && (story.stars ?? 0) >= 5000) ||
+    (story.kind === 'paper' && (story.points ?? 0) >= 40) ||
+    (names.size >= 2 && !hasMedia);
+
+  const isBlindspot = !hasMedia && highCommunitySignal;
+
+  return {
+    groups,
+    hasPrimary,
+    hasIndependent,
+    hasMedia,
+    sourceCount: names.size,
+    isBlindspot,
+  };
+}
+
+export function filterByTimeWindow(
+  stories: CuratedStory[],
+  windowId: TimeWindow,
+  nowMs = Date.now()
+): CuratedStory[] {
+  const opt = TIME_WINDOW_OPTIONS.find((w) => w.id === windowId);
+  if (!opt?.ms) return stories;
+  const cutoff = nowMs - opt.ms;
+  return stories.filter((s) => s.publishedAt >= cutoff);
+}
 
 const BUILDER_RE = /\b(github|repo|open[- ]source|sdk|cli|api|mcp|agent|rag|vllm|ollama|local|inference|code|coding|python|rust|typescript|framework|server|deploy|eval|show hn)\b/i;
 const RESEARCHER_RE = /\b(paper|arxiv|benchmark|dataset|training|pretrain|fine[- ]tun|weights|reasoning|transformer|diffusion|attention|scaling|ablation|rlhf|grpo|theorem|multimodal|token)\b/i;
@@ -38,7 +121,6 @@ function computeLensBonus(story: CuratedStory, lens: RoleLens): number {
     return b;
   }
 
-  // founders
   let b = 0;
   if (story.category === 'AI News') b += 2.4;
   if (story.category === 'Newsletters') b += 2.6;

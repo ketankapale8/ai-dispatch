@@ -75,6 +75,12 @@ export interface UserSettings {
   theme: ThemeMode;
 }
 
+export interface EditionStats {
+  scannedCount: number;
+  keptCount: number;
+  filteredCount: number;
+}
+
 export interface EditionState {
   stories: CuratedStory[];
   lastFetchedAt: number | null;
@@ -82,6 +88,7 @@ export interface EditionState {
   lastError: string | null;
   isRefreshing: boolean;
   usedFallback: boolean;
+  stats?: EditionStats;
 }
 
 export type BackgroundMessage =

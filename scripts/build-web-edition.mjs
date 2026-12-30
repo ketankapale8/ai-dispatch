@@ -360,6 +360,10 @@ async function main() {
     return b.score - a.score || b.publishedAt - a.publishedAt;
   });
 
+  const scannedCount = rawItems.length;
+  const keptCount = compact.length;
+  const filteredCount = Math.max(0, scannedCount - keptCount);
+
   const payload = {
     stories: compact,
     lastFetchedAt: nowMs,
@@ -367,6 +371,11 @@ async function main() {
     lastError: null,
     isRefreshing: false,
     usedFallback: true,
+    stats: {
+      scannedCount,
+      keptCount,
+      filteredCount,
+    },
   };
 
   const outFile = resolve(outDir, 'edition.json');

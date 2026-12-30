@@ -331,6 +331,8 @@ async function runRefreshEdition(isManual: boolean): Promise<EditionState> {
     }
     const cappedSeen = nextSeen.slice(-MAX_SEEN_URLS);
 
+    const scannedCount = items.length;
+    const keptCount = mergedStories.length;
     const nextEdition: EditionState = {
       stories: mergedStories,
       lastFetchedAt: nowMs,
@@ -338,6 +340,11 @@ async function runRefreshEdition(isManual: boolean): Promise<EditionState> {
       lastError,
       isRefreshing: false,
       usedFallback,
+      stats: {
+        scannedCount,
+        keptCount,
+        filteredCount: Math.max(0, scannedCount - keptCount),
+      },
     };
 
     await chrome.storage.local.set({

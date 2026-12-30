@@ -35,10 +35,14 @@ import {
 } from '../shared/types';
 import {
   applyRoleLens,
+  filterByTimeWindow,
   formatMorningBrief,
   getDailyPicks,
+  getSourceBalance,
   ROLE_LENS_OPTIONS,
+  TIME_WINDOW_OPTIONS,
   type RoleLens,
+  type TimeWindow,
 } from './briefing';
 import { SettingsDrawer } from './SettingsDrawer';
 import { StoryReader } from './StoryReader';
@@ -170,6 +174,40 @@ function StoryImage({ src, alt, className }: StoryImageProps) {
   );
 }
 
+function SourceBalanceBadges({ story }: { story: CuratedStory }) {
+  const balance = getSourceBalance(story);
+  const showGroups = balance.sourceCount >= 2;
+  if (!showGroups && !balance.isBlindspot) return null;
+
+  const groupLabel: Record<'primary' | 'independent' | 'media', string> = {
+    primary: 'Lab / Primary',
+    independent: 'Indie / HN',
+    media: 'Media',
+  };
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-sans text-[9.5px] uppercase tracking-[0.11em]">
+      {balance.isBlindspot && (
+        <span
+          className="border border-accent/70 px-1.5 py-0.5 font-semibold text-accent dark:border-accent-dark/70 dark:text-accent-dark"
+          title="High lab or community traction with zero mainstream tech media coverage"
+        >
+          Blindspot
+        </span>
+      )}
+      {showGroups &&
+        balance.groups.map((group) => (
+          <span
+            key={group}
+            className="border border-rule px-1.5 py-0.5 text-ink-muted dark:border-rule-dark dark:text-ink-lightMuted"
+          >
+            {groupLabel[group]}
+          </span>
+        ))}
+    </div>
+  );
+}
+
 function SignalBadges({ story }: { story: CuratedStory }) {
   const hasAny =
     Boolean(story.stars) ||
@@ -177,40 +215,43 @@ function SignalBadges({ story }: { story: CuratedStory }) {
     Boolean(story.commentsCount && story.discussionUrl) ||
     Boolean(story.duration);
 
-  if (!hasAny) return null;
-
   return (
-    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-[10.5px] uppercase tracking-[0.06em] text-ink-muted dark:text-ink-lightMuted">
-      {story.stars !== undefined && story.stars > 0 && (
-        <span className="inline-flex items-center gap-1 font-medium text-ink dark:text-ink-light">
-          <Star className="h-3 w-3 text-accent dark:text-accent-dark" />
-          {formatCompactCount(story.stars)}
-          {story.language ? ` · ${story.language}` : ''}
-        </span>
+    <>
+      {hasAny && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-[10.5px] uppercase tracking-[0.06em] text-ink-muted dark:text-ink-lightMuted">
+          {story.stars !== undefined && story.stars > 0 && (
+            <span className="inline-flex items-center gap-1 font-medium text-ink dark:text-ink-light">
+              <Star className="h-3 w-3 text-accent dark:text-accent-dark" />
+              {formatCompactCount(story.stars)}
+              {story.language ? ` · ${story.language}` : ''}
+            </span>
+          )}
+          {story.points !== undefined && story.points > 0 && (
+            <span className="font-medium text-ink dark:text-ink-light">
+              ▲ {formatCompactCount(story.points)} {story.kind === 'paper' ? 'upvotes' : 'pts'}
+            </span>
+          )}
+          {story.commentsCount !== undefined && story.commentsCount > 0 && story.discussionUrl && (
+            <a
+              href={story.discussionUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:text-ink hover:underline dark:hover:text-ink-light"
+            >
+              <MessageSquare className="h-3 w-3" />
+              {story.commentsCount}
+            </a>
+          )}
+          {story.duration && (
+            <span className="inline-flex items-center gap-1">
+              <Headphones className="h-3 w-3" />
+              {story.duration}
+            </span>
+          )}
+        </div>
       )}
-      {story.points !== undefined && story.points > 0 && (
-        <span className="font-medium text-ink dark:text-ink-light">
-          ▲ {formatCompactCount(story.points)} {story.kind === 'paper' ? 'upvotes' : 'pts'}
-        </span>
-      )}
-      {story.commentsCount !== undefined && story.commentsCount > 0 && story.discussionUrl && (
-        <a
-          href={story.discussionUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 hover:text-ink hover:underline dark:hover:text-ink-light"
-        >
-          <MessageSquare className="h-3 w-3" />
-          {story.commentsCount}
-        </a>
-      )}
-      {story.duration && (
-        <span className="inline-flex items-center gap-1">
-          <Headphones className="h-3 w-3" />
-          {story.duration}
-        </span>
-      )}
-    </div>
+      <SourceBalanceBadges story={story} />
+    </>
   );
 }
 
@@ -253,6 +294,8 @@ export function App() {
     if (saved === 'builders' || saved === 'researchers' || saved === 'founders') return saved;
     return 'all';
   });
+  const [timeWindow, setTimeWindow] = useState<TimeWindow>('all');
+  const [blindspotsOnly, setBlindspotsOnly] = useState<boolean>(false);
   const [lastVisitAt, setLastVisitAt] = useState<number | null>(null);
   const [showNewOnly, setShowNewOnly] = useState<boolean>(false);
   const [briefCopied, setBriefCopied] = useState<boolean>(false);
@@ -520,6 +563,14 @@ export function App() {
               (s) => s.category.trim().toLowerCase() === selectedCategory.toLowerCase()
             );
 
+    if (selectedCategory !== 'Saved') {
+      base = filterByTimeWindow(base, timeWindow);
+    }
+
+    if (blindspotsOnly) {
+      base = base.filter((s) => getSourceBalance(s).isBlindspot);
+    }
+
     if (showNewOnly && lastVisitAt) {
       base = base.filter((s) => s.publishedAt > lastVisitAt);
     }
@@ -540,7 +591,17 @@ export function App() {
 
     if (selectedCategory === 'Saved') return base;
     return applyRoleLens(base, roleLens);
-  }, [edition.stories, bookmarks, selectedCategory, searchQuery, showNewOnly, lastVisitAt, roleLens]);
+  }, [
+    edition.stories,
+    bookmarks,
+    selectedCategory,
+    searchQuery,
+    showNewOnly,
+    lastVisitAt,
+    roleLens,
+    timeWindow,
+    blindspotsOnly,
+  ]);
 
   const dailyPicks = useMemo(
     () => getDailyPicks(edition.stories, filteredStories[0]?.url),
@@ -631,10 +692,10 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [totalPages]);
 
-  // Reset to page 1 when switching section tabs or search query
+  // Reset to page 1 when switching section tabs, time window, blindspots, or search query
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery, timeWindow, blindspotsOnly]);
 
   const handleMarkRead = useCallback((url: string) => {
     setReadUrls((prev) => {
@@ -797,10 +858,20 @@ export function App() {
                 </button>
               )}
               <span>Updated {formatRelativeTime(edition.lastFetchedAt)}</span>
-              {edition.stories.length > 0 && (
-                <span className="hidden text-ink-muted/80 sm:inline dark:text-ink-lightMuted/80">
-                  · 15-day archive ({edition.stories.length})
+              {edition.stats && edition.stats.filteredCount > 0 ? (
+                <span
+                  className="hidden text-ink-muted/85 sm:inline dark:text-ink-lightMuted/85"
+                  title={`${edition.stats.scannedCount.toLocaleString()} raw items scanned locally — ${edition.stats.filteredCount.toLocaleString()} duplicates & low-signal items filtered out`}
+                >
+                  · {edition.stats.scannedCount.toLocaleString()} scanned →{' '}
+                  {edition.stats.keptCount.toLocaleString()} kept
                 </span>
+              ) : (
+                edition.stories.length > 0 && (
+                  <span className="hidden text-ink-muted/80 sm:inline dark:text-ink-lightMuted/80">
+                    · 15-day archive ({edition.stories.length})
+                  </span>
+                )
               )}
               {newSinceCount > 0 && (
                 <button
@@ -949,20 +1020,23 @@ export function App() {
             </nav>
           )}
 
-          {/* Subtle Role Lens Bar */}
+          {/* Subtle Role Lens, Blindspot & Time-Window Bar */}
           {!activeStory && loaded && edition.stories.length > 0 && selectedCategory !== 'Saved' && (
-            <div className="flex items-center justify-between gap-2 border-b border-rule/70 py-2 font-sans text-[10.5px] dark:border-rule-dark/70">
+            <div className="flex flex-col gap-2 border-b border-rule/70 py-2 font-sans text-[10.5px] md:flex-row md:items-center md:justify-between dark:border-rule-dark/70">
               <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
                 <span className="mr-1 shrink-0 uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
                   Lens:
                 </span>
                 {ROLE_LENS_OPTIONS.map((opt) => {
-                  const active = roleLens === opt.id;
+                  const active = roleLens === opt.id && !blindspotsOnly;
                   return (
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => handleChangeRoleLens(opt.id)}
+                      onClick={() => {
+                        setBlindspotsOnly(false);
+                        handleChangeRoleLens(opt.id);
+                      }}
                       title={opt.hint}
                       className={`shrink-0 whitespace-nowrap border px-2.5 py-1 uppercase tracking-[0.1em] transition sm:px-2 sm:py-0.5 ${
                         active
@@ -974,10 +1048,42 @@ export function App() {
                     </button>
                   );
                 })}
+                <span aria-hidden="true" className="mx-1 shrink-0 text-rule dark:text-rule-dark">
+                  |
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBlindspotsOnly((prev) => !prev)}
+                  title="High-traction AI repos, papers, and discussions missed by mainstream tech media"
+                  className={`shrink-0 whitespace-nowrap border px-2.5 py-1 uppercase tracking-[0.1em] transition sm:px-2 sm:py-0.5 ${
+                    blindspotsOnly
+                      ? 'border-accent bg-accent text-newsprint dark:border-accent-dark dark:bg-accent-dark dark:text-ink'
+                      : 'border-accent/50 text-accent hover:bg-accent hover:text-newsprint dark:border-accent-dark/50 dark:text-accent-dark dark:hover:bg-accent-dark dark:hover:text-ink'
+                  }`}
+                >
+                  Blindspots
+                </button>
               </div>
-              <span className="hidden shrink-0 text-ink-muted/85 md:inline dark:text-ink-lightMuted/85">
-                {ROLE_LENS_OPTIONS.find((o) => o.id === roleLens)?.hint}
-              </span>
+
+              <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto">
+                {TIME_WINDOW_OPTIONS.map((w) => {
+                  const active = timeWindow === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setTimeWindow(w.id)}
+                      className={`shrink-0 whitespace-nowrap border px-2.5 py-1 uppercase tracking-[0.1em] transition sm:px-2 sm:py-0.5 ${
+                        active
+                          ? 'border-ink bg-ink text-newsprint dark:border-ink-light dark:bg-ink-light dark:text-ink'
+                          : 'border-transparent text-ink-muted hover:border-rule hover:text-ink dark:text-ink-lightMuted dark:hover:border-rule-dark dark:hover:text-ink-light'
+                      }`}
+                    >
+                      {w.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </header>
@@ -1032,18 +1138,25 @@ export function App() {
             </div>
           </div>
         ) : !hasAnyStory ? (
-          searchQuery.trim() ? (
+          searchQuery.trim() || blindspotsOnly || timeWindow !== 'all' || showNewOnly ? (
             <div className="mx-auto max-w-md py-20 text-center">
-              <h2 className="font-serif text-2xl font-bold">No matches in your 15-day archive.</h2>
+              <h2 className="font-serif text-2xl font-bold">No matching stories in this view.</h2>
               <p className="mt-2 font-sans text-xs leading-relaxed text-ink-muted dark:text-ink-lightMuted">
-                Nothing matched “{searchQuery.trim()}” in {selectedCategory === 'All' ? 'all sections' : selectedCategory}.
+                {searchQuery.trim()
+                  ? `Nothing matched “${searchQuery.trim()}” with your active filters.`
+                  : 'This section has fewer updates in the selected window. Switch back to 15 Days to see everything.'}
               </p>
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                onClick={() => {
+                  setSearchQuery('');
+                  setBlindspotsOnly(false);
+                  setShowNewOnly(false);
+                  setTimeWindow('all');
+                }}
                 className="mt-6 border border-ink bg-ink px-4 py-2 font-sans text-xs font-medium text-newsprint hover:opacity-90 dark:border-ink-light dark:bg-ink-light dark:text-ink"
               >
-                Clear search
+                Show all 15 days
               </button>
             </div>
           ) : (

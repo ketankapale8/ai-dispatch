@@ -13,6 +13,7 @@ import {
   Star,
 } from 'lucide-react';
 import type { CuratedStory, UserSettings } from '../shared/types';
+import { getSourceBalance } from './briefing';
 import { loadReaderView, type ReaderArticle } from './readerView';
 import { runStoryAiLens, type StoryLensMode } from './storyAi';
 
@@ -129,6 +130,7 @@ export function StoryReader({
     !paragraphs[0]?.startsWith(story.digest.slice(0, 60));
 
   const coverageCount = 1 + (story.alsoCoveredBy?.length ?? 0);
+  const balance = getSourceBalance(story);
   const canTryReaderView = !isWebMode && story.kind !== 'podcast' && story.kind !== 'repo';
 
   const handleCopyLink = async () => {
@@ -302,6 +304,23 @@ export function StoryReader({
             </span>
           )}
         </span>
+        {balance.isBlindspot && (
+          <span className="border border-accent/70 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.1em] text-accent dark:border-accent-dark/70 dark:text-accent-dark">
+            Community Blindspot
+          </span>
+        )}
+        {balance.groups.map((group) => (
+          <span
+            key={group}
+            className="border border-rule px-1.5 py-0.5 text-[9.5px] uppercase tracking-[0.1em] dark:border-rule-dark"
+          >
+            {group === 'primary'
+              ? 'Lab / Primary'
+              : group === 'media'
+                ? 'Media'
+                : 'Indie / HN'}
+          </span>
+        ))}
       </div>
 
       {/* Inline Minimalist Podcast Player */}

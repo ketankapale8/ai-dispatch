@@ -92,6 +92,11 @@ export async function loadDevPreviewEdition(settings: UserSettings = DEV_PREVIEW
       lastError: null,
       isRefreshing: false,
       usedFallback: true,
+      stats: {
+        scannedCount: allItems.length,
+        keptCount: Math.min(balanced.length, 1500),
+        filteredCount: Math.max(0, allItems.length - Math.min(balanced.length, 1500)),
+      },
     };
   } catch {
     return {
