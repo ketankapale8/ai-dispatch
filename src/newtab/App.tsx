@@ -303,9 +303,12 @@ export function App() {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [activeStoryId, setActiveStoryId] = useState<string | null>(() => readStoryIdFromHash());
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [focusedIndex, setFocusedIndex] = useState<number>(-1);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const didTriggerInitialFetch = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const bookmarkIds = useMemo(() => new Set(bookmarks.map((b) => b.url)), [bookmarks]);
 
@@ -695,7 +698,13 @@ export function App() {
   // Reset to page 1 when switching section tabs, time window, blindspots, or search query
   useEffect(() => {
     setCurrentPage(1);
+    setFocusedIndex(-1);
   }, [selectedCategory, searchQuery, timeWindow, blindspotsOnly]);
+
+  // Reset keyboard focus highlight when paging
+  useEffect(() => {
+    setFocusedIndex(-1);
+  }, [safePage]);
 
   const handleMarkRead = useCallback((url: string) => {
     setReadUrls((prev) => {
@@ -735,6 +744,105 @@ export function App() {
     },
     [handleMarkRead]
   );
+
+  // Keyboard-first reading shortcuts: / search, j/k navigate, Enter/o open, s save, n/p page, ? help
+  useEffect(() => {
+    if (activeStory || drawerOpen) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase() ?? '';
+      const isTyping =
+        tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+          return;
+        }
+        if (isTyping && target) {
+          target.blur();
+          return;
+        }
+        setFocusedIndex(-1);
+        return;
+      }
+
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+
+      if (e.key === '?') {
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.key === 'n' || e.key === ']') {
+        if (safePage < totalPages) handleGoToPage(safePage + 1);
+        return;
+      }
+
+      if (e.key === 'p' || e.key === '[') {
+        if (safePage > 1) handleGoToPage(safePage - 1);
+        return;
+      }
+
+      if (pageStories.length === 0) return;
+
+      if (e.key === 'j') {
+        e.preventDefault();
+        setFocusedIndex((prev) => {
+          const next = prev < pageStories.length - 1 ? prev + 1 : 0;
+          const el = document.querySelector(`[data-story-idx="${next}"]`);
+          if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          return next;
+        });
+        return;
+      }
+
+      if (e.key === 'k') {
+        e.preventDefault();
+        setFocusedIndex((prev) => {
+          const next = prev > 0 ? prev - 1 : pageStories.length - 1;
+          const el = document.querySelector(`[data-story-idx="${next}"]`);
+          if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          return next;
+        });
+        return;
+      }
+
+      if (focusedIndex >= 0 && focusedIndex < pageStories.length) {
+        const current = pageStories[focusedIndex];
+        if (e.key === 'Enter' || e.key === 'o') {
+          e.preventDefault();
+          handleOpenStory(current);
+          return;
+        }
+        if (e.key === 's') {
+          e.preventDefault();
+          handleToggleBookmark(current);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeStory,
+    drawerOpen,
+    shortcutsOpen,
+    safePage,
+    totalPages,
+    pageStories,
+    focusedIndex,
+    handleGoToPage,
+    handleOpenStory,
+    handleToggleBookmark,
+  ]);
 
   const handleCloseStory = useCallback(() => {
     setActiveStoryId(null);
@@ -819,7 +927,7 @@ export function App() {
   const isAiActive = edition.stories.some((s) => s.isAiCurated);
 
   return (
-    <div className="min-h-screen bg-newsprint text-ink transition-colors duration-200 dark:bg-newsprint-dark dark:text-ink-light">
+    <div className="paper-grain min-h-screen bg-newsprint text-ink transition-colors duration-200 dark:bg-newsprint-dark dark:text-ink-light">
       <div className="mx-auto max-w-[1200px] px-4 pb-14 pt-3 sm:px-8 sm:pt-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))', paddingBottom: 'max(3.5rem, env(safe-area-inset-bottom))' }}>
         {/* Top Utility Strip */}
         <header className="mb-3">
@@ -857,7 +965,15 @@ export function App() {
                   )}
                 </button>
               )}
-              <span>Updated {formatRelativeTime(edition.lastFetchedAt)}</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-1.5 w-1.5 rounded-full bg-accent dark:bg-accent-dark ${
+                    edition.isRefreshing ? 'dispatch-dot-live' : ''
+                  }`}
+                />
+                <span>Updated {formatRelativeTime(edition.lastFetchedAt)}</span>
+              </span>
               {edition.stats && edition.stats.filteredCount > 0 ? (
                 <span
                   className="hidden text-ink-muted/85 sm:inline dark:text-ink-lightMuted/85"
@@ -933,7 +1049,7 @@ export function App() {
                 {settings.theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
               </button>
 
-              {!IS_WEB_BUILD && (
+            {!IS_WEB_BUILD && (
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(true)}
@@ -995,6 +1111,7 @@ export function App() {
                 <div className="relative flex w-full items-center sm:w-auto">
                   <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted sm:left-2 sm:h-3 sm:w-3 dark:text-ink-lightMuted" />
                   <input
+                    ref={searchInputRef}
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -1185,13 +1302,17 @@ export function App() {
             </div>
           )
         ) : (
-          <main>
+          <main
+            key={`${selectedCategory}-${roleLens}-${timeWindow}-${blindspotsOnly}-${showNewOnly}-${safePage}`}
+            className="press-enter"
+          >
             {/* Lead Story (Page 1 spotlight) */}
             {leadStory && (
             <article
+              data-story-idx={0}
               className={`border-b border-rule pb-8 pt-6 transition-opacity dark:border-rule-dark ${
                 readUrls.has(leadStory.url) ? 'opacity-65' : ''
-              }`}
+              } ${focusedIndex === 0 ? 'ring-1 ring-ink/50 ring-offset-4 ring-offset-newsprint dark:ring-ink-light/50 dark:ring-offset-newsprint-dark' : ''}`}
             >
               <div
                 className={
@@ -1248,7 +1369,7 @@ export function App() {
                       }`}
                     >
                       <Bookmark
-                        className={`h-3.5 w-3.5 ${bookmarkIds.has(leadStory.url) ? 'fill-current' : ''}`}
+                        className={`h-3.5 w-3.5 ${bookmarkIds.has(leadStory.url) ? 'bookmark-stamp fill-current' : ''}`}
                       />
                       <span>{bookmarkIds.has(leadStory.url) ? 'Saved' : 'Save'}</span>
                     </button>
@@ -1337,12 +1458,16 @@ export function App() {
                     index % 3 !== 2 ? 'lg:pr-7' : 'lg:pr-0',
                   ].join(' ');
 
+                  const cardIdx = safePage === 1 ? index + 1 : index;
+                  const isFocused = focusedIndex === cardIdx;
                   return (
                     <article
                       key={story.id}
-                      className={`flex flex-col border-b border-rule py-7 transition-opacity dark:border-rule-dark ${dividerClasses} ${
+                      data-story-idx={cardIdx}
+                      style={index < 6 ? { animationDelay: `${index * 35}ms` } : undefined}
+                      className={`press-stagger flex flex-col border-b border-rule py-7 transition-opacity dark:border-rule-dark ${dividerClasses} ${
                         isRead ? 'opacity-60' : ''
-                      }`}
+                      } ${isFocused ? 'bg-newsprint-alt/70 ring-1 ring-inset ring-ink/35 dark:bg-newsprint-darkAlt/70 dark:ring-ink-light/35' : ''}`}
                     >
                       <div className="mb-2 flex items-center justify-between gap-2 font-sans text-[10px] uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
                         <span className="font-semibold text-accent dark:text-accent-dark">
@@ -1359,7 +1484,7 @@ export function App() {
                             title={isSaved ? 'Remove bookmark' : 'Save for later'}
                             aria-label={isSaved ? 'Remove bookmark' : 'Save story'}
                           >
-                            <Bookmark className={`h-3 w-3 ${isSaved ? 'fill-current' : ''}`} />
+                            <Bookmark className={`h-3 w-3 ${isSaved ? 'bookmark-stamp fill-current' : ''}`} />
                           </button>
                         </div>
                       </div>
@@ -1490,6 +1615,33 @@ export function App() {
             >
               Suggest a source
             </a>
+            {IS_WEB_BUILD && (
+              <>
+                <a
+                  href="./feed.xml"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                >
+                  RSS
+                </a>
+                <a
+                  href="./ai-dispatch.opml"
+                  download="ai-dispatch.opml"
+                  className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                >
+                  OPML
+                </a>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen((prev) => !prev)}
+              className="hidden underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink sm:inline dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+              title="Keyboard shortcuts (?)"
+            >
+              Shortcuts (?)
+            </button>
             {!IS_WEB_BUILD && (
               <button
                 type="button"
@@ -1513,6 +1665,51 @@ export function App() {
           </span>
         </footer>
       </div>
+
+      {shortcutsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/35 px-4 backdrop-blur-[1px] dark:bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="press-enter w-full max-w-sm border border-ink bg-newsprint p-6 font-sans text-xs shadow-xl dark:border-ink-light dark:bg-newsprint-dark"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-rule pb-2 dark:border-rule-dark">
+              <h3 className="font-serif text-lg font-bold">Keyboard Shortcuts</h3>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                aria-label="Close shortcuts"
+                className="p-1 text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <dl className="space-y-2.5 text-[11.5px]">
+              {[
+                ['/', 'Focus archive search'],
+                ['j / k', 'Next / previous story'],
+                ['Enter / o', 'Open focused story'],
+                ['s', 'Save / unsave focused story'],
+                ['n / p', 'Next / previous page'],
+                ['Esc', 'Close reader or clear selection'],
+                ['?', 'Toggle this legend'],
+              ].map(([key, label]) => (
+                <div key={key} className="flex items-center justify-between gap-4">
+                  <dt className="text-ink-muted dark:text-ink-lightMuted">{label}</dt>
+                  <dd className="border border-rule bg-newsprint-alt px-2 py-0.5 font-mono text-[10.5px] dark:border-rule-dark dark:bg-newsprint-darkAlt">
+                    {key}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      )}
 
       <SettingsDrawer
         open={drawerOpen}

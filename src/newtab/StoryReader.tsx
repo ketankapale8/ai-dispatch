@@ -88,6 +88,7 @@ export function StoryReader({
 }: StoryReaderProps) {
   const [copied, setCopied] = useState(false);
   const [audioError, setAudioError] = useState(false);
+  const [readProgress, setReadProgress] = useState(0);
   const [readerLoading, setReaderLoading] = useState(false);
   const [readerError, setReaderError] = useState<string | null>(null);
   const [readerArticle, setReaderArticle] = useState<ReaderArticle | null>(null);
@@ -101,6 +102,7 @@ export function StoryReader({
     window.scrollTo(0, 0);
     setCopied(false);
     setAudioError(false);
+    setReadProgress(0);
     setReaderLoading(false);
     setReaderError(null);
     setReaderArticle(null);
@@ -108,6 +110,25 @@ export function StoryReader({
     setLensLoading(false);
     setLensOutput(null);
     setLensError(null);
+  }, [story.id]);
+
+  useEffect(() => {
+    const updateProgress = () => {
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      if (scrollable <= 0) {
+        setReadProgress(100);
+        return;
+      }
+      const pct = Math.min(100, Math.max(0, (window.scrollY / scrollable) * 100));
+      setReadProgress(pct);
+    };
+    updateProgress();
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress);
+    return () => {
+      window.removeEventListener('scroll', updateProgress);
+      window.removeEventListener('resize', updateProgress);
+    };
   }, [story.id]);
 
   useEffect(() => {
@@ -188,7 +209,18 @@ export function StoryReader({
           : `Read Full Article at ${story.source}`;
 
   return (
-    <article className="mx-auto max-w-[760px] pb-8 pt-6">
+    <article className="press-enter mx-auto max-w-[760px] pb-8 pt-6">
+      {/* Razor-thin Reading Progress Hairline */}
+      <div
+        aria-hidden="true"
+        className="fixed left-0 right-0 top-0 z-50 h-[2px] bg-rule/40 dark:bg-rule-dark/50"
+      >
+        <div
+          className="h-full bg-accent transition-[width] duration-100 ease-out dark:bg-accent-dark"
+          style={{ width: `${readProgress}%` }}
+        />
+      </div>
+
       {/* Navigation Bar */}
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3 font-sans text-xs dark:border-rule-dark">
         <button
@@ -210,7 +242,7 @@ export function StoryReader({
                 : 'text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light'
             }`}
           >
-            <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
+            <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'bookmark-stamp fill-current' : ''}`} />
             <span>{isBookmarked ? 'Saved' : 'Save'}</span>
           </button>
 

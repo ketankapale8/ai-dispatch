@@ -277,6 +277,91 @@ async function summarizeNewStoriesWithAi(stories) {
   }
 }
 
+function escapeXml(input) {
+  return String(input ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function writeMetaFeedXml(stories, nowMs) {
+  const siteUrl = 'https://ketankapale8.github.io/ai-dispatch/';
+  const top = stories.slice(0, 25);
+  const itemsXml = top
+    .map((s) => {
+      const desc = s.digest || s.snippet || '';
+      const meta = [s.source, s.category].filter(Boolean).join(' · ');
+      return [
+        '    <item>',
+        `      <title>${escapeXml(s.title)}</title>`,
+        `      <link>${escapeXml(s.url)}</link>`,
+        `      <guid isPermaLink="true">${escapeXml(s.url)}</guid>`,
+        `      <pubDate>${new Date(s.publishedAt).toUTCString()}</pubDate>`,
+        `      <category>${escapeXml(s.category || 'AI')}</category>`,
+        `      <description>${escapeXml(`${meta} — ${desc}`)}</description>`,
+        '    </item>',
+      ].join('\n');
+    })
+    .join('\n');
+
+  const rss = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+    '  <channel>',
+    '    <title>AI Dispatch — Top AI Stories</title>',
+    `    <link>${siteUrl}</link>`,
+    '    <description>Your independent AI dispatch — top deduplicated AI news, HN discussions, GitHub repos, papers &amp; podcasts.</description>',
+    '    <language>en-us</language>',
+    `    <lastBuildDate>${new Date(nowMs).toUTCString()}</lastBuildDate>`,
+    `    <atom:link href="${siteUrl}feed.xml" rel="self" type="application/rss+xml" />`,
+    itemsXml,
+    '  </channel>',
+    '</rss>',
+    '',
+  ].join('\n');
+
+  writeFileSync(resolve(outDir, 'feed.xml'), rss, 'utf8');
+}
+
+function writeOpml(feeds) {
+  const byTopic = new Map();
+  for (const feed of feeds) {
+    if (!feed.enabled) continue;
+    const list = byTopic.get(feed.topic) ?? [];
+    list.push(feed);
+    byTopic.set(feed.topic, list);
+  }
+
+  const groupsXml = Array.from(byTopic.entries())
+    .map(([topic, list]) => {
+      const children = list
+        .map(
+          (f) =>
+            `      <outline type="rss" text="${escapeXml(f.name)}" title="${escapeXml(f.name)}" xmlUrl="${escapeXml(f.url)}" />`
+        )
+        .join('\n');
+      return `    <outline text="${escapeXml(topic)}" title="${escapeXml(topic)}">\n${children}\n    </outline>`;
+    })
+    .join('\n');
+
+  const opml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<opml version="2.0">',
+    '  <head>',
+    '    <title>AI Dispatch — Curated AI Sources</title>',
+    '  </head>',
+    '  <body>',
+    groupsXml,
+    '  </body>',
+    '</opml>',
+    '',
+  ].join('\n');
+
+  writeFileSync(resolve(outDir, 'ai-dispatch.opml'), opml, 'utf8');
+}
+
 async function main() {
   const startedAt = Date.now();
   mkdirSync(outDir, { recursive: true });
@@ -380,11 +465,13 @@ async function main() {
 
   const outFile = resolve(outDir, 'edition.json');
   writeFileSync(outFile, JSON.stringify(payload));
+  writeMetaFeedXml(compact, nowMs);
+  writeOpml(DEFAULT_FEEDS);
 
   const counts = {};
   for (const s of compact) counts[s.category] = (counts[s.category] ?? 0) + 1;
   const sizeKb = Math.round(readFileSync(outFile).length / 1024);
-  console.log(`✓ Wrote dist-web/edition.json (${compact.length} unique items, ${sizeKb} KB) in ${Date.now() - startedAt} ms`);
+  console.log(`✓ Wrote dist-web/edition.json (${compact.length} unique items, ${sizeKb} KB), feed.xml & ai-dispatch.opml in ${Date.now() - startedAt} ms`);
   console.log('  Counts per tab:', counts);
 }
 
