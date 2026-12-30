@@ -97,7 +97,7 @@ export function StoryReader({
   const [lensError, setLensError] = useState<string | null>(null);
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    window.scrollTo(0, 0);
     setCopied(false);
     setAudioError(false);
     setReaderLoading(false);

@@ -134,8 +134,13 @@ function readStoryIdFromHash(): string | null {
 function sendBackgroundMessage(message: BackgroundMessage): Promise<void> {
   return new Promise((resolve) => {
     try {
-      chrome.runtime.sendMessage(message, () => {
-        void chrome.runtime?.lastError;
+      const runtime = globalThis.chrome?.runtime;
+      if (!runtime?.sendMessage) {
+        resolve();
+        return;
+      }
+      runtime.sendMessage(message, () => {
+        void globalThis.chrome?.runtime?.lastError;
         resolve();
       });
     } catch {
@@ -284,14 +289,15 @@ export function App() {
   useEffect(() => {
     const now = Date.now();
     const recordVisit = async () => {
-      if (globalThis.chrome?.storage?.local) {
+      const storageLocal = globalThis.chrome?.storage?.local;
+      if (storageLocal) {
         try {
-          const res = await chrome.storage.local.get(LAST_VISIT_KEY);
+          const res = await storageLocal.get(LAST_VISIT_KEY);
           const prev = Number(res[LAST_VISIT_KEY]);
           if (Number.isFinite(prev) && prev > 0 && now - prev > 5 * 60 * 1000) {
             setLastVisitAt(prev);
           }
-          await chrome.storage.local.set({ [LAST_VISIT_KEY]: now });
+          await storageLocal.set({ [LAST_VISIT_KEY]: now });
         } catch {
           // Ignore storage read errors.
         }
@@ -311,7 +317,8 @@ export function App() {
 
     const hydrate = async () => {
       try {
-        if (!globalThis.chrome?.storage?.local) {
+        const storageLocal = globalThis.chrome?.storage?.local;
+        if (!storageLocal) {
           if (IS_WEB_BUILD) {
             const savedTheme = readLocalJson<'light' | 'dark'>(STORAGE_KEYS.SETTINGS);
             if (savedTheme === 'dark' || savedTheme === 'light') {
@@ -365,7 +372,7 @@ export function App() {
           return;
         }
 
-        const stored = await chrome.storage.local.get([
+        const stored = await storageLocal.get([
           STORAGE_KEYS.SETTINGS,
           STORAGE_KEYS.EDITION,
           STORAGE_KEYS.READ_URLS,
@@ -633,8 +640,9 @@ export function App() {
     setReadUrls((prev) => {
       if (prev.has(url)) return prev;
       const nextList = [...Array.from(prev), url].slice(-MAX_READ_URLS);
-      if (globalThis.chrome?.storage?.local) {
-        void chrome.storage.local.set({ [STORAGE_KEYS.READ_URLS]: nextList });
+      const storageLocal = globalThis.chrome?.storage?.local;
+      if (storageLocal) {
+        void storageLocal.set({ [STORAGE_KEYS.READ_URLS]: nextList });
       } else {
         writeLocalJson(STORAGE_KEYS.READ_URLS, nextList);
       }
@@ -648,8 +656,9 @@ export function App() {
       const next = exists
         ? prev.filter((b) => b.url !== story.url)
         : [story, ...prev].slice(0, MAX_BOOKMARKS);
-      if (globalThis.chrome?.storage?.local) {
-        void chrome.storage.local.set({ [STORAGE_KEYS.BOOKMARKS]: next });
+      const storageLocal = globalThis.chrome?.storage?.local;
+      if (storageLocal) {
+        void storageLocal.set({ [STORAGE_KEYS.BOOKMARKS]: next });
       } else {
         writeLocalJson(STORAGE_KEYS.BOOKMARKS, next);
       }
@@ -713,8 +722,9 @@ export function App() {
     const nextTheme = settings.theme === 'dark' ? 'light' : 'dark';
     const nextSettings: UserSettings = { ...settings, theme: nextTheme };
     setSettings(nextSettings);
-    if (globalThis.chrome?.storage?.local) {
-      await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: nextSettings });
+    const storageLocal = globalThis.chrome?.storage?.local;
+    if (storageLocal) {
+      await storageLocal.set({ [STORAGE_KEYS.SETTINGS]: nextSettings });
     } else {
       writeLocalJson(STORAGE_KEYS.SETTINGS, nextTheme);
     }

@@ -63,15 +63,19 @@ export async function loadReaderView(url: string): Promise<ReaderArticle> {
       ? `/__dev_rss_proxy?url=${encodeURIComponent(parsedUrl.toString())}`
       : parsedUrl.toString();
 
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 10000);
   let response: Response;
   try {
     response = await fetch(fetchTarget, {
       method: 'GET',
       headers: { Accept: 'text/html,application/xhtml+xml' },
-      signal: AbortSignal.timeout(10000),
+      signal: controller.signal,
     });
   } catch {
     throw new Error('Could not reach publisher page for Reader View. Open the original link below.');
+  } finally {
+    window.clearTimeout(timer);
   }
 
   if (!response.ok) {
