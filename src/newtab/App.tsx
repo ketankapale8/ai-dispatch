@@ -670,6 +670,9 @@ export function App() {
   const showDailyPicks =
     safePage === 1 &&
     selectedCategory === 'All' &&
+    roleLens === 'all' &&
+    !blindspotsOnly &&
+    timeWindow === 'all' &&
     !searchQuery.trim() &&
     !showNewOnly &&
     Boolean(dailyPicks.repo || dailyPicks.paper || dailyPicks.podcast);
@@ -1170,15 +1173,12 @@ export function App() {
                   Lens:
                 </span>
                 {ROLE_LENS_OPTIONS.map((opt) => {
-                  const active = roleLens === opt.id && !blindspotsOnly;
+                  const active = roleLens === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => {
-                        setBlindspotsOnly(false);
-                        handleChangeRoleLens(opt.id);
-                      }}
+                      onClick={() => handleChangeRoleLens(opt.id)}
                       title={opt.hint}
                       className={`shrink-0 whitespace-nowrap border px-2.5 py-1 uppercase tracking-[0.1em] transition sm:px-2 sm:py-0.5 ${
                         active
@@ -1228,6 +1228,41 @@ export function App() {
               </div>
             </div>
           )}
+
+          {/* Compact active-filter summary (visible on mobile & desktop whenever a filter narrows the feed) */}
+          {!activeStory &&
+            loaded &&
+            selectedCategory !== 'Saved' &&
+            (roleLens !== 'all' || blindspotsOnly || timeWindow !== 'all' || showNewOnly || searchQuery.trim()) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule/50 py-1.5 font-sans text-[10.5px] text-ink-muted dark:border-rule-dark/50 dark:text-ink-lightMuted">
+                <span>
+                  Showing <strong className="font-semibold text-ink dark:text-ink-light">{filteredStories.length}</strong>{' '}
+                  {filteredStories.length === 1 ? 'item' : 'items'}
+                  {roleLens !== 'all'
+                    ? ` · ${ROLE_LENS_OPTIONS.find((o) => o.id === roleLens)?.label ?? roleLens}`
+                    : ''}
+                  {blindspotsOnly ? ' · Blindspots' : ''}
+                  {timeWindow !== 'all'
+                    ? ` · ${TIME_WINDOW_OPTIONS.find((w) => w.id === timeWindow)?.label ?? timeWindow}`
+                    : ''}
+                  {showNewOnly ? ' · New since last visit' : ''}
+                  {searchQuery.trim() ? ` · “${searchQuery.trim()}”` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setBlindspotsOnly(false);
+                    setShowNewOnly(false);
+                    setTimeWindow('all');
+                    handleChangeRoleLens('all');
+                  }}
+                  className="shrink-0 whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink dark:decoration-rule-dark dark:hover:text-ink-light"
+                >
+                  Reset filters
+                </button>
+              </div>
+            )}
         </header>
 
         {/* Non-blocking Fail-Open Notice */}
@@ -1280,13 +1315,15 @@ export function App() {
             </div>
           </div>
         ) : !hasAnyStory ? (
-          searchQuery.trim() || blindspotsOnly || timeWindow !== 'all' || showNewOnly ? (
+          searchQuery.trim() || roleLens !== 'all' || blindspotsOnly || timeWindow !== 'all' || showNewOnly ? (
             <div className="mx-auto max-w-md py-20 text-center">
               <h2 className="font-serif text-2xl font-bold">No matching stories in this view.</h2>
               <p className="mt-2 font-sans text-xs leading-relaxed text-ink-muted dark:text-ink-lightMuted">
                 {searchQuery.trim()
                   ? `Nothing matched “${searchQuery.trim()}” with your active filters.`
-                  : 'This section has fewer updates in the selected window. Switch back to 15 Days to see everything.'}
+                  : roleLens !== 'all' && selectedCategory !== 'All'
+                    ? `No ${selectedCategory} stories matched the ${ROLE_LENS_OPTIONS.find((o) => o.id === roleLens)?.label ?? roleLens} filter in this window.`
+                    : 'This section has fewer updates in the selected filters. Reset to view all 15 days across All Readers.'}
               </p>
               <button
                 type="button"
@@ -1295,10 +1332,11 @@ export function App() {
                   setBlindspotsOnly(false);
                   setShowNewOnly(false);
                   setTimeWindow('all');
+                  handleChangeRoleLens('all');
                 }}
                 className="mt-6 border border-ink bg-ink px-4 py-2 font-sans text-xs font-medium text-newsprint hover:opacity-90 dark:border-ink-light dark:bg-ink-light dark:text-ink"
               >
-                Show all 15 days
+                Show All Readers (15 days)
               </button>
             </div>
           ) : (

@@ -8,9 +8,9 @@ export type SourceGroup = 'primary' | 'independent' | 'media';
 
 export const ROLE_LENS_OPTIONS: Array<{ id: RoleLens; label: string; hint: string }> = [
   { id: 'all', label: 'All Readers', hint: 'Balanced front page across all AI formats' },
-  { id: 'builders', label: 'Builders', hint: 'Prioritizes GitHub repos, HN, tools & engineering' },
-  { id: 'researchers', label: 'Researchers', hint: 'Prioritizes papers, benchmarks & model weights' },
-  { id: 'founders', label: 'Founders', hint: 'Prioritizes launches, newsletters, podcasts & strategy' },
+  { id: 'builders', label: 'Builders', hint: 'Repos, HN discussions & hands-on engineering posts' },
+  { id: 'researchers', label: 'Researchers', hint: 'Papers, research blogs, benchmarks & model weights' },
+  { id: 'founders', label: 'Founders', hint: 'Launches, strategy, policy, funding & market news' },
 ];
 
 export const TIME_WINDOW_OPTIONS: Array<{ id: TimeWindow; label: string; ms: number | null }> = [
@@ -92,47 +92,74 @@ export function filterByTimeWindow(
   return stories.filter((s) => s.publishedAt >= cutoff);
 }
 
-const BUILDER_RE = /\b(github|repo|open[- ]source|sdk|cli|api|mcp|agent|rag|vllm|ollama|local|inference|code|coding|python|rust|typescript|framework|server|deploy|eval|show hn)\b/i;
-const RESEARCHER_RE = /\b(paper|arxiv|benchmark|dataset|training|pretrain|fine[- ]tun|weights|reasoning|transformer|diffusion|attention|scaling|ablation|rlhf|grpo|theorem|multimodal|token)\b/i;
-const FOUNDER_RE = /\b(launch|funding|billion|million|revenue|enterprise|pricing|startup|acquisition|regulation|policy|product|adoption|strategy|release|announcement|market|valuation)\b/i;
+const BUILDER_RE = /\b(github|repo|open[- ]source|sdk|cli|api|mcp|agent(?:s|ic)?|rag|vllm|ollama|local|inference|code|coding|python|rust|typescript|framework|server|deploy|evals?|show hn|kernel|cuda|compiler|debug(?:ging)?|docker|kubernetes|prompting|tool[- ]use|workflow|ci\/cd)\b/i;
+const RESEARCHER_RE = /\b(paper|arxiv|benchmark(?:s)?|dataset(?:s)?|training|pretrain(?:ing)?|fine[- ]tun(?:e|ing|ed)|weights|reasoning|transformer|diffusion|attention|scaling|ablation|rlhf|grpo|theorem|multimodal|token(?:s|izer)?|architecture|interpretability|alignment|gradient|distill(?:ation)?|sparse)\b/i;
+const FOUNDER_RE = /\b(launch(?:ed|es|ing)?|funding|billion|million|revenue|enterprise|pricing|startup(?:s)?|acquisition|acquire[sd]?|regulation|policy|product|adoption|strategy|strategic|release[sd]?|announcement|market|valuation|ceo|founder|investment|invest(?:ed|s|or)?|antitrust|lawsuit|copyright|monetiz|business|b2b)\b/i;
+
+export function matchesRoleLens(story: CuratedStory, lens: RoleLens): boolean {
+  if (lens === 'all') return true;
+  const src = story.source.toLowerCase();
+  const text = `${story.title} ${story.source} ${story.snippet} ${story.digest ?? ''}`;
+
+  if (lens === 'builders') {
+    if (story.category === 'GitHub Repos' || story.category === 'HN Discussed') return true;
+    if (src.includes('simon willison')) return true;
+    return BUILDER_RE.test(text);
+  }
+
+  if (lens === 'researchers') {
+    if (story.category === 'Papers') return true;
+    if (src.includes('berkeley') || src.includes('ahead of ai') || src.includes('snake oil') || src.includes("lil'log")) {
+      return true;
+    }
+    return RESEARCHER_RE.test(text);
+  }
+
+  // Founders: news, newsletters, podcasts & strategic HN discussions (no raw repos/papers).
+  if (story.category === 'GitHub Repos' || story.category === 'Papers') return false;
+  if (story.category === 'HN Discussed') return FOUNDER_RE.test(text);
+  if (story.category === 'Podcasts') return true;
+  return FOUNDER_RE.test(text);
+}
 
 function computeLensBonus(story: CuratedStory, lens: RoleLens): number {
   if (lens === 'all') return 0;
+  const src = story.source.toLowerCase();
   const text = `${story.title} ${story.source} ${story.snippet}`;
 
   if (lens === 'builders') {
     let b = 0;
-    if (story.category === 'GitHub Repos') b += 3.5;
-    if (story.category === 'HN Discussed') b += 2.6;
-    if (story.source.toLowerCase().includes('simon willison')) b += 2.0;
-    if (story.source.toLowerCase().includes('hugging face')) b += 1.6;
-    if (story.source.toLowerCase().includes('aws')) b += 1.2;
-    if (BUILDER_RE.test(text)) b += 1.5;
+    if (story.category === 'GitHub Repos') b += 2.6;
+    if (story.category === 'HN Discussed') b += 2.2;
+    if (src.includes('simon willison')) b += 1.8;
+    if (src.includes('hugging face')) b += 1.2;
+    if (BUILDER_RE.test(text)) b += 1.4;
     return b;
   }
 
   if (lens === 'researchers') {
     let b = 0;
-    if (story.category === 'Papers') b += 4.0;
-    if (story.source.toLowerCase().includes('berkeley')) b += 2.5;
-    if (story.source.toLowerCase().includes('ahead of ai')) b += 2.2;
-    if (story.source.toLowerCase().includes('snake oil')) b += 1.8;
-    if (RESEARCHER_RE.test(text)) b += 1.6;
+    if (story.category === 'Papers') b += 2.8;
+    if (src.includes('berkeley')) b += 2.0;
+    if (src.includes('ahead of ai')) b += 1.8;
+    if (src.includes('snake oil')) b += 1.5;
+    if (RESEARCHER_RE.test(text)) b += 1.4;
     return b;
   }
 
   let b = 0;
-  if (story.category === 'AI News') b += 2.4;
-  if (story.category === 'Newsletters') b += 2.6;
-  if (story.category === 'Podcasts') b += 1.8;
+  if (story.category === 'AI News') b += 2.0;
+  if (story.category === 'Newsletters') b += 2.0;
+  if (story.category === 'Podcasts') b += 1.4;
   if (FOUNDER_RE.test(text)) b += 1.8;
   return b;
 }
 
 export function applyRoleLens(stories: CuratedStory[], lens: RoleLens): CuratedStory[] {
   if (lens === 'all') return stories;
+  const filtered = stories.filter((s) => matchesRoleLens(s, lens));
   const now = Date.now();
-  return [...stories].sort((a, b) => {
+  return [...filtered].sort((a, b) => {
     const bucketA = Math.floor((now - a.publishedAt) / (24 * 60 * 60 * 1000));
     const bucketB = Math.floor((now - b.publishedAt) / (24 * 60 * 60 * 1000));
     const effA = a.score + computeLensBonus(a, lens) - Math.min(4, bucketA * 0.6);
