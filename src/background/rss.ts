@@ -3,7 +3,7 @@ import type { FeedItem, FeedSource } from '../shared/types';
 
 const FEED_TIMEOUT_MS = 7000;
 const MAX_SNIPPET_LENGTH = 280;
-const MAX_EXCERPT_LENGTH = 1800;
+const MAX_EXCERPT_LENGTH = 3600;
 const MAX_ITEMS_PER_FEED = 100;
 
 const parser = new XMLParser({

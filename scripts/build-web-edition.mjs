@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import {
   ARCHIVE_RETENTION_DAYS,
   DEFAULT_FEEDS,
-  FULL_EXCERPT_KEEP_COUNT,
 } from '../src/shared/defaults.ts';
 import { parseFeedXml } from '../src/background/rss.ts';
 import { fetchLiveAiSources } from '../src/background/sources.ts';
@@ -434,12 +433,9 @@ async function main() {
   // Layer 2 (optional free-tier secret): single-batch AI summary on newest <=25 unsummarized items.
   await summarizeNewStoriesWithAi(finalBalanced);
 
-  // Keep fullExcerpt on newest 150 items only to keep edition.json lean & fast.
-  const compact = finalBalanced.map((story, idx) => {
-    if (idx < FULL_EXCERPT_KEEP_COUNT || !story.fullExcerpt) return story;
-    const { fullExcerpt: _dropped, ...rest } = story;
-    return rest;
-  });
+  // Keep full publisher-provided RSS excerpts for ALL web items — GitHub Pages
+  // gzips JSON ~4-5x so readers get full multi-paragraph context even on older stories.
+  const compact = finalBalanced;
 
   // Final broadsheet order: 12-hour recency bucket, then score.
   compact.sort((a, b) => {
