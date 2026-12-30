@@ -461,10 +461,10 @@ export function App() {
       }
     };
 
-    chrome.storage?.onChanged?.addListener(onStorageChanged);
+    globalThis.chrome?.storage?.onChanged?.addListener(onStorageChanged);
     return () => {
       active = false;
-      chrome.storage?.onChanged?.removeListener(onStorageChanged);
+      globalThis.chrome?.storage?.onChanged?.removeListener(onStorageChanged);
     };
   }, []);
 
@@ -723,7 +723,7 @@ export function App() {
   const handleSaveSettings = useCallback(async (next: UserSettings, refreshNow: boolean) => {
     const lockedNext: UserSettings = { ...next, mastheadTitle: BRAND_MASTHEAD_TITLE };
     setSettings(lockedNext);
-    await chrome.storage?.local?.set({ [STORAGE_KEYS.SETTINGS]: lockedNext });
+    await globalThis.chrome?.storage?.local?.set({ [STORAGE_KEYS.SETTINGS]: lockedNext });
     await sendBackgroundMessage({
       type: 'UPDATE_ALARM',
       intervalMinutes: lockedNext.refreshIntervalMinutes,
