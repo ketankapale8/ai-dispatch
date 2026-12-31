@@ -59,14 +59,16 @@ function formatCompactCount(n: number): string {
 
 function ReaderImage({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   if (failed) return null;
   return (
-    <figure className="my-5 sm:my-7">
+    <figure className={loaded ? 'my-5 sm:my-7' : 'pointer-events-none h-0 overflow-hidden opacity-0'}>
       <div className="overflow-hidden border border-rule bg-white dark:border-rule-dark">
         <img
           src={src}
           alt={alt}
           referrerPolicy="no-referrer"
+          onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
           className="mx-auto max-h-[460px] w-full object-contain"
         />

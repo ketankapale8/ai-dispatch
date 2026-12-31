@@ -157,19 +157,26 @@ interface StoryImageProps {
   src: string;
   alt: string;
   className: string;
+  eager?: boolean;
 }
 
-function StoryImage({ src, alt, className }: StoryImageProps) {
+function StoryImage({ src, alt, className, eager = false }: StoryImageProps) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   if (failed) return null;
   return (
     <img
       src={src}
       alt={alt}
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       referrerPolicy="no-referrer"
+      onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
-      className={className}
+      className={`${className} ${
+        loaded
+          ? 'border border-rule bg-white dark:border-rule-dark'
+          : 'pointer-events-none max-h-0 border-0 opacity-0'
+      }`}
     />
   );
 }
@@ -1290,7 +1297,9 @@ export function App() {
                   <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted sm:left-2 sm:h-3 sm:w-3 dark:text-ink-lightMuted" />
                   <input
                     ref={searchInputRef}
-                    type="search"
+                    type="text"
+                    inputMode="search"
+                    enterKeyHint="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search archive…"
@@ -1627,11 +1636,12 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => handleOpenStory(leadStory)}
-                    className="block w-full overflow-hidden border border-rule bg-white text-left lg:col-span-5 dark:border-rule-dark"
+                    className="block w-full text-left lg:col-span-5"
                   >
                     <StoryImage
                       src={leadStory.imageUrl}
                       alt={leadStory.title}
+                      eager
                       className="max-h-[340px] w-full object-contain transition duration-300 hover:opacity-95"
                     />
                   </button>

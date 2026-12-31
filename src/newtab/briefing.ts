@@ -214,7 +214,9 @@ export interface StoryGist {
 }
 
 const GIST_SKIP_RE =
-  /^(read more|continue reading|click here|subscribe|sign up|follow us|share this|listen now|watch now|comments|topics:|note:|update:|appeared first on|the post .* appeared first)/i;
+  /^(read more|continue reading|click here|subscribe|sign up|follow us|share this|listen now|watch now|comments|topics:|note:|update:|appeared first on|the post .* appeared first|show links|episode links|resources mentioned|sponsored by|brought to you by|use code|promo code)/i;
+
+const GIST_SPAM_RE = /(https?:\/\/|www\.|show links|sponsored by|brought to you by|promo code|use code|go to \S+\.(?:com|ai|io|org)|sign up for free|subscribe to our|get the top \d+)/i;
 
 const GIST_SIGNAL_RE =
   /\b(\d+%|[$€£]\d+|\d+[kmb]?\b|percent|billion|million|benchmark|release[sd]?|launch(?:ed|es)?|open[- ]source|new|paper|study|found|show[sn]?|report[sd]?|faster|cheaper|reduce[sd]?|improv(?:e|es|ed)|model|agent|api|weights|eval|security|bug|fix|law|policy|court|research)\b/i;
@@ -255,7 +257,13 @@ export function buildStoryGist(story: CuratedStory): StoryGist {
   const rawSentences = fullText
     .split(/(?<=[.!?])\s+(?=[A-Z0-9"“‘])/)
     .map((s) => s.trim())
-    .filter((s) => s.length >= 40 && s.length <= 260 && !GIST_SKIP_RE.test(s));
+    .filter(
+      (s) =>
+        s.length >= 40 &&
+        s.length <= 260 &&
+        !GIST_SKIP_RE.test(s) &&
+        !GIST_SPAM_RE.test(s)
+    );
 
   if (rawSentences.length < 2) {
     return { points: [], readingMinutes, verdictLabel };
