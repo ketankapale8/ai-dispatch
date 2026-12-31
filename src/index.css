@@ -25,6 +25,16 @@
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
+
+  /* Hide native Chromium/Safari clear "×" on type="search" so only our custom <X /> shows */
+  input[type='search']::-webkit-search-decoration,
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-results-button,
+  input[type='search']::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
 }
 
 /* 1. Ultra-subtle tactile newsprint paper grain (0 network calls, pointer-events: none) */
