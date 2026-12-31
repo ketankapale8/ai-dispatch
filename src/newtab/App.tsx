@@ -303,6 +303,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [activeStoryId, setActiveStoryId] = useState<string | null>(() => readStoryIdFromHash());
+  const [activeStorySnapshot, setActiveStorySnapshot] = useState<CuratedStory | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
@@ -627,7 +628,7 @@ export function App() {
     for (const w of nextWindows) {
       const widened = runMatch(selectedCategory, w, roleLens, blindspotsOnly, showNewOnly);
       if (widened.length > 0) {
-        const destLabel = w === 'week' ? 'this week' : 'the last 15 days';
+        const destLabel = w === 'week' ? 'this week' : 'the archive';
         return {
           stories: widened,
           fallbackNotice: `No new ${sectionLabel} in ${winLabel}${roleLens !== 'all' ? ` for ${lensLabel}` : ''}${blindspotsOnly ? ' (Blindspots)' : ''} — showing the latest from ${destLabel}.`,
@@ -694,9 +695,9 @@ export function App() {
     return (
       edition.stories.find((s) => s.id === activeStoryId) ??
       bookmarks.find((b) => b.id === activeStoryId) ??
-      null
+      (activeStorySnapshot?.id === activeStoryId ? activeStorySnapshot : null)
     );
-  }, [activeStoryId, edition.stories, bookmarks]);
+  }, [activeStoryId, edition.stories, bookmarks, activeStorySnapshot]);
 
   const relatedStories = useMemo(() => {
     if (!activeStory) return [];
@@ -803,6 +804,7 @@ export function App() {
   const handleOpenStory = useCallback(
     (story: CuratedStory) => {
       handleMarkRead(story.url);
+      setActiveStorySnapshot(story);
       setActiveStoryId(story.id);
       window.location.hash = `story=${encodeURIComponent(story.id)}`;
     },
@@ -910,6 +912,7 @@ export function App() {
 
   const handleCloseStory = useCallback(() => {
     setActiveStoryId(null);
+    setActiveStorySnapshot(null);
     if (window.location.hash.startsWith('#story=')) {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
@@ -1269,8 +1272,8 @@ export function App() {
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search 15-day archive…"
-                    aria-label="Search 15-day archive"
+                    placeholder="Search archive…"
+                    aria-label="Search archive"
                     className="w-full border border-rule bg-white/60 py-1.5 pl-8 pr-8 text-[16px] outline-none placeholder:text-ink-muted/70 focus:border-ink sm:w-52 sm:py-1 sm:pl-7 sm:pr-6 sm:text-[11px] dark:border-rule-dark dark:bg-newsprint-darkAlt dark:placeholder:text-ink-lightMuted/60 dark:focus:border-ink-light"
                   />
                   {searchQuery && (
@@ -1467,7 +1470,7 @@ export function App() {
               <p className="mt-2 font-sans text-xs leading-relaxed text-ink-muted dark:text-ink-lightMuted">
                 {searchQuery.trim()
                   ? `Nothing matched “${searchQuery.trim()}” in this view.`
-                  : 'No stories matched this filter combination right now. Reset to view all 15 days across All Readers.'}
+                  : 'No stories matched this filter combination right now. Reset to view the full archive across All Readers.'}
               </p>
               <button
                 type="button"
@@ -1480,7 +1483,7 @@ export function App() {
                 }}
                 className="mt-6 border border-ink bg-ink px-4 py-2 font-sans text-xs font-medium text-newsprint hover:opacity-90 dark:border-ink-light dark:bg-ink-light dark:text-ink"
               >
-                Show All Readers (15 days)
+                Show All Readers (Archive)
               </button>
             </div>
           ) : (

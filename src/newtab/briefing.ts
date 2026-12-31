@@ -16,7 +16,7 @@ export const ROLE_LENS_OPTIONS: Array<{ id: RoleLens; label: string; hint: strin
 export const TIME_WINDOW_OPTIONS: Array<{ id: TimeWindow; label: string; ms: number | null }> = [
   { id: 'today', label: 'Today', ms: 24 * 60 * 60 * 1000 },
   { id: 'week', label: 'This Week', ms: 7 * 24 * 60 * 60 * 1000 },
-  { id: 'all', label: '15 Days', ms: null },
+  { id: 'all', label: 'Archive', ms: null },
 ];
 
 const PRIMARY_SOURCE_RE =

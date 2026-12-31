@@ -234,7 +234,9 @@ export function StoryReader({
       : story.kind === 'paper'
         ? `Open Paper on ${story.source}`
         : story.kind === 'podcast'
-          ? `Open Episode Page`
+          ? story.audioUrl && story.url === story.audioUrl
+            ? `Open Direct Audio`
+            : `Open Episode Page`
           : `Read Full Article at ${story.source}`;
 
   return (
