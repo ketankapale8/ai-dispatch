@@ -270,8 +270,13 @@ export function parseFeedXml(xmlText: string, source: FeedSource): FeedItem[] {
 
   for (const entry of rssEntries.slice(0, MAX_ITEMS_PER_FEED)) {
     const title = cleanText(getText(entry.title));
-    const rawLink = getText(entry.link) || getText(entry.guid);
-    const url = sanitizeHttpUrl(rawLink);
+    const audioUrl = extractAudioUrl(entry);
+    // Many podcast feeds (Buzzsprout, Megaphone, Art19) omit <link> and use UUID <guid>s.
+    // Fall back to the enclosure audio URL so valid podcast episodes aren't silently dropped.
+    const url =
+      sanitizeHttpUrl(getText(entry.link)) ||
+      sanitizeHttpUrl(getText(entry.guid)) ||
+      audioUrl;
     if (!title || !url) continue;
 
     const rawDescription =
@@ -286,7 +291,6 @@ export function parseFeedXml(xmlText: string, source: FeedSource): FeedItem[] {
       getText(entry.pubDate) || getText(entry['dc:date']) || getText(entry.published)
     );
     const imageUrl = extractImageUrl(entry, rawLong || rawDescription);
-    const audioUrl = extractAudioUrl(entry);
     const duration = formatDuration(getText(entry['itunes:duration']));
     const authors = cleanText(
       getText(entry['dc:creator']) || getText(entry['itunes:author']) || getText(entry.author)

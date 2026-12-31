@@ -280,6 +280,48 @@ export const DEFAULT_FEEDS: FeedSource[] = [
     topic: 'Podcasts',
     enabled: true,
   },
+  {
+    id: 'ai-daily-brief',
+    name: 'The AI Daily Brief',
+    url: 'https://anchor.fm/s/f7cac464/podcast/rss',
+    topic: 'Podcasts',
+    enabled: true,
+  },
+  {
+    id: 'cognitive-revolution-podcast',
+    name: 'The Cognitive Revolution',
+    url: 'https://feeds.megaphone.fm/RINTP3108857801',
+    topic: 'Podcasts',
+    enabled: true,
+  },
+  {
+    id: 'frontier-ai-podcast',
+    name: 'Frontier AI',
+    url: 'https://media.rss.com/frontier-ai/feed.xml',
+    topic: 'Podcasts',
+    enabled: true,
+  },
+  {
+    id: 'last-week-in-ai-podcast',
+    name: 'Last Week in AI Podcast',
+    url: 'https://rss.art19.com/last-week-in-ai',
+    topic: 'Podcasts',
+    enabled: true,
+  },
+  {
+    id: 'no-priors-podcast',
+    name: 'No Priors',
+    url: 'https://feeds.megaphone.fm/nopriors',
+    topic: 'Podcasts',
+    enabled: true,
+  },
+  {
+    id: 'ai-for-the-rest-of-us',
+    name: 'AI For The Rest Of Us',
+    url: 'https://anchor.fm/s/119bedd58/podcast/rss',
+    topic: 'Podcasts',
+    enabled: true,
+  },
 ];
 
 export const REFRESH_INTERVAL_OPTIONS = [

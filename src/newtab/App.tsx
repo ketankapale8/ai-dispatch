@@ -309,7 +309,15 @@ export function App() {
   const [dismissedError, setDismissedError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const didTriggerInitialFetch = useRef(false);
+  const lastFetchedAtRef = useRef<number | null>(null);
+  const isRefreshingRef = useRef(false);
+  const lastWebCheckRef = useRef<number>(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    lastFetchedAtRef.current = edition.lastFetchedAt;
+    isRefreshingRef.current = edition.isRefreshing;
+  }, [edition.lastFetchedAt, edition.isRefreshing]);
 
   const bookmarkIds = useMemo(() => new Set(bookmarks.map((b) => b.url)), [bookmarks]);
 
@@ -557,44 +565,93 @@ export function App() {
     return edition.stories.reduce((acc, s) => (s.publishedAt > lastVisitAt ? acc + 1 : acc), 0);
   }, [edition.stories, lastVisitAt]);
 
-  const filteredStories = useMemo(() => {
-    let base =
-      selectedCategory === 'Saved'
-        ? bookmarks
-        : selectedCategory === 'All'
-          ? edition.stories
-          : edition.stories.filter(
-              (s) => s.category.trim().toLowerCase() === selectedCategory.toLowerCase()
-            );
-
-    if (selectedCategory !== 'Saved') {
-      base = filterByTimeWindow(base, timeWindow);
-    }
-
-    if (blindspotsOnly) {
-      base = base.filter((s) => getSourceBalance(s).isBlindspot);
-    }
-
-    if (showNewOnly && lastVisitAt) {
-      base = base.filter((s) => s.publishedAt > lastVisitAt);
-    }
-
+  const filterResult = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      base = base.filter(
-        (s) =>
-          s.title.toLowerCase().includes(q) ||
-          s.snippet.toLowerCase().includes(q) ||
-          s.digest.toLowerCase().includes(q) ||
-          s.source.toLowerCase().includes(q) ||
-          s.category.toLowerCase().includes(q) ||
-          (s.authors?.toLowerCase().includes(q) ?? false) ||
-          (s.language?.toLowerCase().includes(q) ?? false)
-      );
+    const runMatch = (
+      category: string,
+      win: TimeWindow,
+      lens: RoleLens,
+      blindOnly: boolean,
+      newOnly: boolean
+    ): CuratedStory[] => {
+      let base =
+        category === 'Saved'
+          ? bookmarks
+          : category === 'All'
+            ? edition.stories
+            : edition.stories.filter(
+                (s) => s.category.trim().toLowerCase() === category.toLowerCase()
+              );
+
+      if (category !== 'Saved') {
+        base = filterByTimeWindow(base, win);
+      }
+
+      if (blindOnly) {
+        base = base.filter((s) => getSourceBalance(s).isBlindspot);
+      }
+
+      if (newOnly && lastVisitAt) {
+        base = base.filter((s) => s.publishedAt > lastVisitAt);
+      }
+
+      if (q) {
+        base = base.filter(
+          (s) =>
+            s.title.toLowerCase().includes(q) ||
+            s.snippet.toLowerCase().includes(q) ||
+            s.digest.toLowerCase().includes(q) ||
+            s.source.toLowerCase().includes(q) ||
+            s.category.toLowerCase().includes(q) ||
+            (s.authors?.toLowerCase().includes(q) ?? false) ||
+            (s.language?.toLowerCase().includes(q) ?? false)
+        );
+      }
+
+      if (category === 'Saved') return base;
+      return applyRoleLens(base, lens);
+    };
+
+    const exact = runMatch(selectedCategory, timeWindow, roleLens, blindspotsOnly, showNewOnly);
+    if (exact.length > 0 || q || selectedCategory === 'Saved' || edition.stories.length === 0) {
+      return { stories: exact, fallbackNotice: null as string | null };
     }
 
-    if (selectedCategory === 'Saved') return base;
-    return applyRoleLens(base, roleLens);
+    const sectionLabel = selectedCategory === 'All' ? 'stories' : selectedCategory;
+    const lensLabel = ROLE_LENS_OPTIONS.find((o) => o.id === roleLens)?.label ?? roleLens;
+    const winLabel = timeWindow === 'today' ? 'the last 24h' : 'this week';
+
+    // Honest widening step 1: expand time window while keeping tab + lens + blindspots.
+    const nextWindows: TimeWindow[] =
+      timeWindow === 'today' ? ['week', 'all'] : timeWindow === 'week' ? ['all'] : [];
+    for (const w of nextWindows) {
+      const widened = runMatch(selectedCategory, w, roleLens, blindspotsOnly, showNewOnly);
+      if (widened.length > 0) {
+        const destLabel = w === 'week' ? 'this week' : 'the last 15 days';
+        return {
+          stories: widened,
+          fallbackNotice: `No new ${sectionLabel} in ${winLabel}${roleLens !== 'all' ? ` for ${lensLabel}` : ''}${blindspotsOnly ? ' (Blindspots)' : ''} — showing the latest from ${destLabel}.`,
+        };
+      }
+    }
+
+    // Honest widening step 2: drop lens / blindspots / new-only inside the same section.
+    const relaxed = runMatch(selectedCategory, 'all', 'all', false, false);
+    if (relaxed.length > 0) {
+      const filterDesc = [
+        roleLens !== 'all' ? lensLabel : null,
+        blindspotsOnly ? 'Blindspots' : null,
+        showNewOnly ? 'new since last visit' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return {
+        stories: relaxed,
+        fallbackNotice: `No ${sectionLabel} matched ${filterDesc || 'that window'} — showing the latest ${sectionLabel} instead.`,
+      };
+    }
+
+    return { stories: exact, fallbackNotice: null as string | null };
   }, [
     edition.stories,
     bookmarks,
@@ -606,6 +663,9 @@ export function App() {
     timeWindow,
     blindspotsOnly,
   ]);
+
+  const filteredStories = filterResult.stories;
+  const fallbackNotice = filterResult.fallbackNotice;
 
   const dailyPicks = useMemo(
     () => getDailyPicks(edition.stories, filteredStories[0]?.url),
@@ -855,33 +915,74 @@ export function App() {
     }
   }, []);
 
+  const checkWebEdition = useCallback((silent: boolean) => {
+    if (!IS_WEB_BUILD || isRefreshingRef.current) return;
+    lastWebCheckRef.current = Date.now();
+    const prevFetched = lastFetchedAtRef.current ?? 0;
+    if (!silent) {
+      setDismissedError(null);
+      setRefreshNote(null);
+    }
+    setEdition((prev) => ({ ...prev, isRefreshing: true }));
+    void fetch(`./edition.json?t=${Date.now()}`)
+      .then((r) =>
+        r.ok
+          ? (r.json() as Promise<Partial<EditionState>>)
+          : Promise.reject(new Error(`HTTP ${r.status}`))
+      )
+      .then((data) => {
+        const nextFetched = typeof data.lastFetchedAt === 'number' ? data.lastFetchedAt : 0;
+        const isNewer = nextFetched > prevFetched;
+        setEdition((prev) =>
+          isNewer || prev.stories.length === 0
+            ? {
+                ...INITIAL_EDITION,
+                ...data,
+                stories: Array.isArray(data.stories) ? data.stories : [],
+                isRefreshing: false,
+              }
+            : { ...prev, isRefreshing: false }
+        );
+        if (isNewer || !silent) {
+          setRefreshNote(isNewer ? 'updated' : 'latest');
+          window.setTimeout(() => setRefreshNote(null), isNewer ? 4500 : 3000);
+        }
+      })
+      .catch(() =>
+        setEdition((prev) => ({
+          ...prev,
+          isRefreshing: false,
+          lastError: silent ? prev.lastError : 'Could not check for a newer edition right now.',
+        }))
+      );
+  }, []);
+
+  // Auto-refresh open web tabs every 15 minutes and when returning after >5 minutes away.
+  useEffect(() => {
+    if (!IS_WEB_BUILD) return;
+    lastWebCheckRef.current = Date.now();
+    const interval = window.setInterval(() => {
+      checkWebEdition(true);
+    }, 15 * 60 * 1000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastWebCheckRef.current > 5 * 60 * 1000) {
+        checkWebEdition(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [checkWebEdition]);
+
   const handleRefreshNow = useCallback(() => {
     setDismissedError(null);
     setRefreshNote(null);
     if (!globalThis.chrome?.runtime?.sendMessage) {
       if (IS_WEB_BUILD) {
-        const prevFetched = edition.lastFetchedAt ?? 0;
-        setEdition((prev) => ({ ...prev, isRefreshing: true }));
-        void fetch(`./edition.json?t=${Date.now()}`)
-          .then((r) => (r.ok ? (r.json() as Promise<Partial<EditionState>>) : Promise.reject(new Error(`HTTP ${r.status}`))))
-          .then((data) => {
-            const nextFetched = typeof data.lastFetchedAt === 'number' ? data.lastFetchedAt : 0;
-            setEdition({
-              ...INITIAL_EDITION,
-              ...data,
-              stories: Array.isArray(data.stories) ? data.stories : [],
-              isRefreshing: false,
-            });
-            setRefreshNote(nextFetched > prevFetched ? 'updated' : 'latest');
-            window.setTimeout(() => setRefreshNote(null), 3000);
-          })
-          .catch(() =>
-            setEdition((prev) => ({
-              ...prev,
-              isRefreshing: false,
-              lastError: 'Could not check for a newer edition right now.',
-            }))
-          );
+        checkWebEdition(false);
         return;
       }
       if (import.meta.env.DEV) {
@@ -894,7 +995,7 @@ export function App() {
     }
     setEdition((prev) => ({ ...prev, isRefreshing: true }));
     void sendBackgroundMessage({ type: 'REFRESH_NOW' });
-  }, [settings, edition.lastFetchedAt]);
+  }, [settings, checkWebEdition]);
 
   const handleToggleTheme = useCallback(async () => {
     const nextTheme = settings.theme === 'dark' ? 'light' : 'dark';
@@ -1058,7 +1159,7 @@ export function App() {
                 )}
                 <span className="hidden sm:inline">
                   {edition.isRefreshing
-                    ? 'Checking…'
+                    ? 'Brewing…'
                     : refreshNote === 'updated'
                       ? 'New edition!'
                       : refreshNote === 'latest'
@@ -1116,6 +1217,23 @@ export function App() {
                 ))}
             </div>
           </div>
+
+          {/* Subtle ink-pour progress ribbon while fetching fresh dispatches */}
+          {edition.isRefreshing && edition.stories.length > 0 && (
+            <div className="mt-0" aria-live="polite">
+              <div className="press-brew-track">
+                <div className="press-brew-bar" />
+              </div>
+              <div className="flex items-center justify-center gap-2 py-1.5 font-sans text-[10px] uppercase tracking-[0.14em] text-accent dark:text-accent-dark">
+                <span aria-hidden="true" className="inline-flex h-2.5 items-end gap-[2px]">
+                  <span className="brew-eq-bar inline-block h-full w-[2px] bg-current" style={{ animationDelay: '0ms' }} />
+                  <span className="brew-eq-bar inline-block h-full w-[2px] bg-current" style={{ animationDelay: '180ms' }} />
+                  <span className="brew-eq-bar inline-block h-full w-[2px] bg-current" style={{ animationDelay: '360ms' }} />
+                </span>
+                <span>Brewing latest AI dispatches…</span>
+              </div>
+            </div>
+          )}
 
           {/* Section Filter & 15-Day Search Bar */}
           {!activeStory && categories.length > 1 && (
@@ -1237,24 +1355,44 @@ export function App() {
             </div>
           )}
 
-          {/* Compact active-filter summary (visible on mobile & desktop whenever a filter narrows the feed) */}
+          {/* Compact active-filter summary / honest fallback banner */}
           {!activeStory &&
             loaded &&
             selectedCategory !== 'Saved' &&
-            (roleLens !== 'all' || blindspotsOnly || timeWindow !== 'all' || showNewOnly || searchQuery.trim()) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule/50 py-1.5 font-sans text-[10.5px] text-ink-muted dark:border-rule-dark/50 dark:text-ink-lightMuted">
+            (fallbackNotice ||
+              roleLens !== 'all' ||
+              blindspotsOnly ||
+              timeWindow !== 'all' ||
+              showNewOnly ||
+              searchQuery.trim()) && (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 border-b py-1.5 font-sans text-[10.5px] ${
+                  fallbackNotice
+                    ? 'border-accent/35 bg-newsprint-alt/65 px-2.5 text-ink dark:border-accent-dark/35 dark:bg-newsprint-darkAlt/65 dark:text-ink-light'
+                    : 'border-rule/50 text-ink-muted dark:border-rule-dark/50 dark:text-ink-lightMuted'
+                }`}
+              >
                 <span>
-                  Showing <strong className="font-semibold text-ink dark:text-ink-light">{filteredStories.length}</strong>{' '}
-                  {filteredStories.length === 1 ? 'item' : 'items'}
-                  {roleLens !== 'all'
-                    ? ` · ${ROLE_LENS_OPTIONS.find((o) => o.id === roleLens)?.label ?? roleLens}`
-                    : ''}
-                  {blindspotsOnly ? ' · Blindspots' : ''}
-                  {timeWindow !== 'all'
-                    ? ` · ${TIME_WINDOW_OPTIONS.find((w) => w.id === timeWindow)?.label ?? timeWindow}`
-                    : ''}
-                  {showNewOnly ? ' · New since last visit' : ''}
-                  {searchQuery.trim() ? ` · “${searchQuery.trim()}”` : ''}
+                  {fallbackNotice ? (
+                    fallbackNotice
+                  ) : (
+                    <>
+                      Showing{' '}
+                      <strong className="font-semibold text-ink dark:text-ink-light">
+                        {filteredStories.length}
+                      </strong>{' '}
+                      {filteredStories.length === 1 ? 'item' : 'items'}
+                      {roleLens !== 'all'
+                        ? ` · ${ROLE_LENS_OPTIONS.find((o) => o.id === roleLens)?.label ?? roleLens}`
+                        : ''}
+                      {blindspotsOnly ? ' · Blindspots' : ''}
+                      {timeWindow !== 'all'
+                        ? ` · ${TIME_WINDOW_OPTIONS.find((w) => w.id === timeWindow)?.label ?? timeWindow}`
+                        : ''}
+                      {showNewOnly ? ' · New since last visit' : ''}
+                      {searchQuery.trim() ? ` · “${searchQuery.trim()}”` : ''}
+                    </>
+                  )}
                 </span>
                 <button
                   type="button"
@@ -1328,10 +1466,8 @@ export function App() {
               <h2 className="font-serif text-2xl font-bold">No matching stories in this view.</h2>
               <p className="mt-2 font-sans text-xs leading-relaxed text-ink-muted dark:text-ink-lightMuted">
                 {searchQuery.trim()
-                  ? `Nothing matched “${searchQuery.trim()}” with your active filters.`
-                  : roleLens !== 'all' && selectedCategory !== 'All'
-                    ? `No ${selectedCategory} stories matched the ${ROLE_LENS_OPTIONS.find((o) => o.id === roleLens)?.label ?? roleLens} filter in this window.`
-                    : 'This section has fewer updates in the selected filters. Reset to view all 15 days across All Readers.'}
+                  ? `Nothing matched “${searchQuery.trim()}” in this view.`
+                  : 'No stories matched this filter combination right now. Reset to view all 15 days across All Readers.'}
               </p>
               <button
                 type="button"

@@ -156,12 +156,66 @@
   }
 }
 
+/* 6. Subtle "brewing / pouring ink" press progress bar while refreshing */
+@keyframes ink-pour {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.press-brew-track {
+  position: relative;
+  overflow: hidden;
+  height: 2px;
+  background-color: rgba(196, 77, 47, 0.14);
+}
+
+.dark .press-brew-track {
+  background-color: rgba(232, 122, 92, 0.16);
+}
+
+.press-brew-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 32%;
+  background: linear-gradient(90deg, transparent, #c44d2f, transparent);
+  animation: ink-pour 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.dark .press-brew-bar {
+  background: linear-gradient(90deg, transparent, #e87a5c, transparent);
+}
+
+@keyframes brew-bar-bob {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.brew-eq-bar {
+  transform-origin: bottom;
+  animation: brew-bar-bob 900ms ease-in-out infinite;
+}
+
 /* Respect OS reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
   .press-enter,
   .press-stagger,
   .bookmark-stamp,
-  .dispatch-dot-live {
+  .dispatch-dot-live,
+  .press-brew-bar,
+  .brew-eq-bar {
     animation: none !important;
   }
 
