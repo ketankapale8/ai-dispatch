@@ -1541,9 +1541,9 @@ export function App() {
             {leadStory && (
             <article
               data-story-idx={0}
-              className={`border-b border-rule pb-8 pt-6 transition-opacity dark:border-rule-dark ${
-                readUrls.has(leadStory.url) ? 'opacity-65' : ''
-              } ${focusedIndex === 0 ? 'ring-1 ring-ink/50 ring-offset-4 ring-offset-newsprint dark:ring-ink-light/50 dark:ring-offset-newsprint-dark' : ''}`}
+              className={`border-b border-rule pb-8 pt-6 dark:border-rule-dark ${
+                focusedIndex === 0 ? 'ring-1 ring-ink/50 ring-offset-4 ring-offset-newsprint dark:ring-ink-light/50 dark:ring-offset-newsprint-dark' : ''
+              }`}
             >
               <div
                 className={
@@ -1552,7 +1552,11 @@ export function App() {
                     : 'max-w-4xl'
                 }
               >
-                <div className={leadStory.imageUrl ? 'lg:col-span-7' : ''}>
+                <div
+                  className={`transition-opacity ${leadStory.imageUrl ? 'lg:col-span-7' : ''} ${
+                    readUrls.has(leadStory.url) ? 'opacity-65' : ''
+                  }`}
+                >
                   <div className="mb-2.5 flex items-center gap-2 font-sans text-[11px] uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
                     <span className="font-semibold text-accent dark:text-accent-dark">
                       {leadStory.category}
@@ -1623,12 +1627,12 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => handleOpenStory(leadStory)}
-                    className="block w-full overflow-hidden border border-rule text-left lg:col-span-5 dark:border-rule-dark"
+                    className="block w-full overflow-hidden border border-rule bg-white text-left lg:col-span-5 dark:border-rule-dark"
                   >
                     <StoryImage
                       src={leadStory.imageUrl}
                       alt={leadStory.title}
-                      className="aspect-[16/10] w-full object-cover grayscale-[25%] transition duration-300 hover:grayscale-0"
+                      className="max-h-[340px] w-full object-contain transition duration-300 hover:opacity-95"
                     />
                   </button>
                 )}

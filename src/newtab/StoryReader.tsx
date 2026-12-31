@@ -62,13 +62,13 @@ function ReaderImage({ src, alt }: { src: string; alt: string }) {
   if (failed) return null;
   return (
     <figure className="my-5 sm:my-7">
-      <div className="overflow-hidden border border-rule dark:border-rule-dark">
+      <div className="overflow-hidden border border-rule bg-white dark:border-rule-dark">
         <img
           src={src}
           alt={alt}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="max-h-[420px] w-full object-cover"
+          className="mx-auto max-h-[460px] w-full object-contain"
         />
       </div>
     </figure>
