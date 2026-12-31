@@ -1159,7 +1159,7 @@ export function App() {
                 )}
                 <span className="hidden sm:inline">
                   {edition.isRefreshing
-                    ? 'Brewing…'
+                    ? 'Typesetting…'
                     : refreshNote === 'updated'
                       ? 'New edition!'
                       : refreshNote === 'latest'
@@ -1230,7 +1230,7 @@ export function App() {
                   <span className="brew-eq-bar inline-block h-full w-[2px] bg-current" style={{ animationDelay: '180ms' }} />
                   <span className="brew-eq-bar inline-block h-full w-[2px] bg-current" style={{ animationDelay: '360ms' }} />
                 </span>
-                <span>Brewing latest AI dispatches…</span>
+                <span>Typesetting latest dispatches…</span>
               </div>
             </div>
           )}
