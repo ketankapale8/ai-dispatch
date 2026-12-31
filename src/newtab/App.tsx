@@ -622,17 +622,26 @@ export function App() {
     const lensLabel = ROLE_LENS_OPTIONS.find((o) => o.id === roleLens)?.label ?? roleLens;
     const winLabel = timeWindow === 'today' ? 'the last 24h' : 'this week';
 
-    // Honest widening step 1: expand time window while keeping tab + lens + blindspots.
+    // Honest widening step 1: expand time window (and drop new-only gate if it blocked matches)
+    // while keeping the reader's tab + Role Lens + Blindspots intact.
     const nextWindows: TimeWindow[] =
-      timeWindow === 'today' ? ['week', 'all'] : timeWindow === 'week' ? ['all'] : [];
-    for (const w of nextWindows) {
-      const widened = runMatch(selectedCategory, w, roleLens, blindspotsOnly, showNewOnly);
-      if (widened.length > 0) {
-        const destLabel = w === 'week' ? 'this week' : 'the archive';
-        return {
-          stories: widened,
-          fallbackNotice: `No new ${sectionLabel} in ${winLabel}${roleLens !== 'all' ? ` for ${lensLabel}` : ''}${blindspotsOnly ? ' (Blindspots)' : ''} — showing the latest from ${destLabel}.`,
-        };
+      timeWindow === 'today' ? ['week', 'all'] : timeWindow === 'week' ? ['all'] : ['all'];
+    const newModes = showNewOnly ? [true, false] : [false];
+    for (const keepNew of newModes) {
+      for (const w of nextWindows) {
+        if (keepNew === showNewOnly && w === timeWindow) continue;
+        const widened = runMatch(selectedCategory, w, roleLens, blindspotsOnly, keepNew);
+        if (widened.length > 0) {
+          const destLabel = w === 'week' ? 'this week' : 'the archive';
+          const reason =
+            showNewOnly && !keepNew
+              ? `No new ${sectionLabel} since your last visit${roleLens !== 'all' ? ` for ${lensLabel}` : ''}`
+              : `No new ${sectionLabel} in ${winLabel}${roleLens !== 'all' ? ` for ${lensLabel}` : ''}`;
+          return {
+            stories: widened,
+            fallbackNotice: `${reason}${blindspotsOnly ? ' (Blindspots)' : ''} — showing the latest from ${destLabel}.`,
+          };
+        }
       }
     }
 

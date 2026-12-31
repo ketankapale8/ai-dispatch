@@ -93,23 +93,35 @@ export function filterByTimeWindow(
 }
 
 const BUILDER_RE = /\b(github|repo|open[- ]source|sdk|cli|api|mcp|agent(?:s|ic)?|rag|vllm|ollama|local|inference|code|coding|python|rust|typescript|framework|server|deploy|evals?|show hn|kernel|cuda|compiler|debug(?:ging)?|docker|kubernetes|prompting|tool[- ]use|workflow|ci\/cd)\b/i;
-const RESEARCHER_RE = /\b(paper|arxiv|benchmark(?:s)?|dataset(?:s)?|training|pretrain(?:ing)?|fine[- ]tun(?:e|ing|ed)|weights|reasoning|transformer|diffusion|attention|scaling|ablation|rlhf|grpo|theorem|multimodal|token(?:s|izer)?|architecture|interpretability|alignment|gradient|distill(?:ation)?|sparse)\b/i;
-const FOUNDER_RE = /\b(launch(?:ed|es|ing)?|funding|billion|million|revenue|enterprise|pricing|startup(?:s)?|acquisition|acquire[sd]?|regulation|policy|product|adoption|strategy|strategic|release[sd]?|announcement|market|valuation|ceo|founder|investment|invest(?:ed|s|or)?|antitrust|lawsuit|copyright|monetiz|business|b2b)\b/i;
+const HARD_BUILDER_TITLE_RE = /\b(github|repo|open[- ]source|sdk|cli|api|mcp|rag|vllm|ollama|code|coding|python|rust|typescript|framework|server|deploy|kernel|cuda|compiler|debug(?:ging)?|docker|kubernetes|cli|inference|app|build(?:ing)?|developer|dev|engineering)\b/i;
+const BUSINESS_TITLE_RE = /\b(strategy|playbook|budgets?|predictions?|ipo|valuation|lawsuit|funding|pricing|build vs\.?\s*buy|executives?|boardroom|merger|acquisition)\b/i;
+const RESEARCHER_RE = /\b(paper|arxiv|benchmark(?:s)?|dataset(?:s)?|training|pretrain(?:ing)?|post[- ]train(?:ing)?|fine[- ]tun(?:e|ing|ed)|weights|open[- ]weights|reasoning|transformer|diffusion|attention|scaling|ablation|rlhf|grpo|theorem|multimodal|token(?:s|izer)?|architecture|interpretability|mechanistic|alignment|gradient|distill(?:ation)?|sparse|hallucinat(?:e|ion|ions)?|test[- ]time|synthetic data|eval(?:s|uation)?|metr|safety|scientific|science|math(?:ematics)?|research(?:er|ers)?|study|experiment(?:s|al)?|capabilities|discover(?:y|ed)?|frontier model)\b/i;
+const FOUNDER_RE = /\b(launch(?:ed|es|ing)?|funding|billion|million|revenue|enterprise|pricing|startup(?:s)?|acquisition|acquire[sd]?|regulation|policy|product|adoption|strategy|strategic|playbook|roadmap|budgets?|build vs\.?\s*buy|release[sd]?|announcement|market|valuation|ceo|cto|cio|founder|executive|investment|invest(?:ed|s|or)?|antitrust|lawsuit|copyright|monetiz|business|b2b|ipo|series [a-d]|deals?|loans?|chips?|data\s*centers?|breach|scandal|governance|predictions?)\b/i;
 
 export function matchesRoleLens(story: CuratedStory, lens: RoleLens): boolean {
   if (lens === 'all') return true;
   const src = story.source.toLowerCase();
-  const text = `${story.title} ${story.source} ${story.snippet} ${story.digest ?? ''}`;
+  const title = story.title;
+  const text = `${title} ${story.source} ${story.snippet} ${story.digest ?? ''}`;
 
   if (lens === 'builders') {
     if (story.category === 'GitHub Repos' || story.category === 'HN Discussed') return true;
     if (src.includes('simon willison')) return true;
+    // Prevent business/strategy playbooks that casually mention "agents" from crowding Builders.
+    if (BUSINESS_TITLE_RE.test(title) && !HARD_BUILDER_TITLE_RE.test(title)) return false;
     return BUILDER_RE.test(text);
   }
 
   if (lens === 'researchers') {
     if (story.category === 'Papers') return true;
-    if (src.includes('berkeley') || src.includes('ahead of ai') || src.includes('snake oil') || src.includes("lil'log")) {
+    if (
+      src.includes('berkeley') ||
+      src.includes('ahead of ai') ||
+      src.includes('snake oil') ||
+      src.includes("lil'log") ||
+      src.includes('ml street talk') ||
+      src.includes('twiml')
+    ) {
       return true;
     }
     return RESEARCHER_RE.test(text);
