@@ -134,8 +134,8 @@ export function StoryReader({
   useEffect(() => {
     const updateProgress = () => {
       const scrollable = document.documentElement.scrollHeight - window.innerHeight;
-      if (scrollable <= 0) {
-        setReadProgress(100);
+      if (scrollable <= 60) {
+        setReadProgress(0);
         return;
       }
       const pct = Math.min(100, Math.max(0, (window.scrollY / scrollable) * 100));
@@ -240,17 +240,21 @@ export function StoryReader({
           : `Read Full Article at ${story.source}`;
 
   return (
-    <article className="press-enter mx-auto max-w-[760px] pb-8 pt-6">
-      {/* Razor-thin Reading Progress Hairline */}
-      <div
-        aria-hidden="true"
-        className="fixed left-0 right-0 top-0 z-50 h-[2px] bg-rule/40 dark:bg-rule-dark/50"
-      >
+    <>
+      {/* Razor-thin Reading Progress Hairline — outside transformed <article> so position: fixed pins to viewport top */}
+      {readProgress > 0 && (
         <div
-          className="h-full bg-accent transition-[width] duration-100 ease-out dark:bg-accent-dark"
-          style={{ width: `${readProgress}%` }}
-        />
-      </div>
+          aria-hidden="true"
+          className="fixed left-0 right-0 top-0 z-50 h-[2px] bg-rule/40 dark:bg-rule-dark/50"
+        >
+          <div
+            className="h-full bg-accent transition-[width] duration-100 ease-out dark:bg-accent-dark"
+            style={{ width: `${readProgress}%` }}
+          />
+        </div>
+      )}
+
+      <article className="press-enter mx-auto max-w-[760px] pb-8 pt-6">
 
       {/* Navigation Bar */}
       <div className="mb-5 flex items-center justify-between gap-3 border-b border-rule pb-3 font-sans text-xs sm:mb-8 dark:border-rule-dark">
@@ -757,5 +761,6 @@ export function StoryReader({
         </section>
       )}
     </article>
+    </>
   );
 }
