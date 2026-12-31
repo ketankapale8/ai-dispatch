@@ -1096,6 +1096,18 @@ export function App() {
                 />
                 <span>Updated {formatRelativeTime(edition.lastFetchedAt)}</span>
               </span>
+              {edition.stats?.degraded && (
+                <span
+                  className="inline-flex items-center gap-1 border border-accent/60 px-1.5 py-0.5 text-[10px] uppercase tracking-[0.08em] text-accent dark:border-accent-dark/60 dark:text-accent-dark"
+                  title="Some upstream RSS feeds failed to respond on the latest refresh; showing available sources plus cached items."
+                >
+                  <AlertCircle className="h-3 w-3 shrink-0" />
+                  <span>
+                    Partial sources ({edition.stats.succeededSources ?? '?'}/
+                    {edition.stats.totalSources ?? '?'})
+                  </span>
+                </span>
+              )}
               {edition.stats && edition.stats.filteredCount > 0 ? (
                 <span
                   className="hidden text-ink-muted/85 sm:inline dark:text-ink-lightMuted/85"

@@ -79,6 +79,9 @@ export interface EditionStats {
   scannedCount: number;
   keptCount: number;
   filteredCount: number;
+  succeededSources?: number;
+  totalSources?: number;
+  degraded?: boolean;
 }
 
 export interface EditionState {

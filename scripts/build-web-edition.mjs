@@ -78,11 +78,7 @@ function mergeStoryFields(existing, incoming) {
     language: incoming.language ?? existing.language,
     alsoCoveredBy: Array.from(coverageMap.values()),
     isAiCurated: existing.isAiCurated || incoming.isAiCurated || false,
-    digest: existing.isAiCurated
-      ? existing.digest
-      : incoming.isAiCurated
-        ? incoming.digest
-        : incoming.digest,
+    digest: existing.isAiCurated ? existing.digest : incoming.digest,
   };
 }
 
@@ -102,18 +98,40 @@ function copyStaticWebAssets() {
   writeFileSync(resolve(outDir, '.nojekyll'), '');
 }
 
+const RSS_TIMEOUT_MS = 10000;
+const RSS_RETRY_DELAY_MS = 2000;
+const DEGRADED_FEED_RATIO = 0.7;
+
+async function fetchWithRetry(url, headers, retries = 1) {
+  try {
+    const res = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(RSS_TIMEOUT_MS),
+    });
+    if ((res.status === 429 || res.status >= 500) && retries > 0) {
+      await new Promise((r) => setTimeout(r, RSS_RETRY_DELAY_MS));
+      return fetchWithRetry(url, headers, retries - 1);
+    }
+    return res;
+  } catch (err) {
+    if (retries > 0) {
+      await new Promise((r) => setTimeout(r, RSS_RETRY_DELAY_MS));
+      return fetchWithRetry(url, headers, retries - 1);
+    }
+    throw err;
+  }
+}
+
 async function fetchAllDefaultRss() {
   const enabled = DEFAULT_FEEDS.filter((f) => f.enabled);
+  const headers = {
+    'User-Agent': 'Mozilla/5.0 (compatible; AIDispatchBot/1.0)',
+    Accept:
+      'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+  };
   const results = await Promise.allSettled(
     enabled.map(async (source) => {
-      const res = await fetch(source.url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; AIDispatchBot/1.0)',
-          Accept:
-            'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
-        },
-        signal: AbortSignal.timeout(10000),
-      });
+      const res = await fetchWithRetry(source.url, headers, 1);
       if (!res.ok) return [];
       const xml = await res.text();
       return parseFeedXml(xml, source);
@@ -129,7 +147,7 @@ async function fetchAllDefaultRss() {
     }
   }
   console.log(`RSS feeds succeeded: ${succeeded}/${enabled.length} (${items.length} items)`);
-  return items;
+  return { items, succeeded, total: enabled.length };
 }
 
 const AI_BATCH_LIMIT = 25;
@@ -370,7 +388,7 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   copyStaticWebAssets();
 
-  const [previousStories, rssItems, apiResult] = await Promise.all([
+  const [previousStories, rssResult, apiResult] = await Promise.all([
     loadPreviousStories(),
     fetchAllDefaultRss(),
     fetchLiveAiSources({
@@ -380,7 +398,14 @@ async function main() {
     }),
   ]);
 
-  const rawItems = [...rssItems, ...apiResult.items];
+  const rawItems = [...rssResult.items, ...apiResult.items];
+  const degraded =
+    rssResult.total > 0 && rssResult.succeeded / rssResult.total < DEGRADED_FEED_RATIO;
+  if (degraded) {
+    console.warn(
+      `⚠ Degraded feed coverage: only ${rssResult.succeeded}/${rssResult.total} RSS sources succeeded.`
+    );
+  }
   console.log(`Live APIs returned ${apiResult.items.length} items (${apiResult.succeededSources} sources)`);
 
   if (rawItems.length === 0 && previousStories.length === 0) {
@@ -460,6 +485,9 @@ async function main() {
       scannedCount,
       keptCount,
       filteredCount,
+      succeededSources: rssResult.succeeded,
+      totalSources: rssResult.total,
+      degraded,
     },
   };
 

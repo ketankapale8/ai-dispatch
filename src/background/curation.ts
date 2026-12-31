@@ -46,6 +46,22 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   return union === 0 ? 0 : intersection / union;
 }
 
+const CATEGORY_DEDUP_THRESHOLDS: Record<string, number> = {
+  'AI News': 0.45,
+  'Newsletters': 0.45,
+  'Podcasts': 0.5,
+  'HN Discussed': 0.5,
+  'GitHub Repos': 0.6,
+  'Papers': 0.65,
+};
+
+function getDedupThreshold(topicA: string, topicB: string, fallback: number): number {
+  const ta = CATEGORY_DEDUP_THRESHOLDS[topicA] ?? fallback;
+  const tb = CATEGORY_DEDUP_THRESHOLDS[topicB] ?? fallback;
+  // Use the stricter bar when comparing two different categories so distinct papers/repos don't collapse.
+  return Math.max(ta, tb);
+}
+
 export function deduplicateAndCluster(
   items: FeedItem[],
   seenUrls: Set<string>,
@@ -75,7 +91,8 @@ export function deduplicateAndCluster(
         matchedCluster = cluster;
         break;
       }
-      if (jaccardSimilarity(tokens, cluster.tokens) >= threshold) {
+      const pairThreshold = getDedupThreshold(item.topic, cluster.story.topic, threshold);
+      if (jaccardSimilarity(tokens, cluster.tokens) >= pairThreshold) {
         matchedCluster = cluster;
         break;
       }
