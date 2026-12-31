@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -9,6 +9,7 @@ import {
   Headphones,
   Loader2,
   MessageSquare,
+  RotateCw,
   Sparkles,
   Star,
 } from 'lucide-react';
@@ -88,6 +89,9 @@ export function StoryReader({
 }: StoryReaderProps) {
   const [copied, setCopied] = useState(false);
   const [audioError, setAudioError] = useState(false);
+  const [audioBuffering, setAudioBuffering] = useState(false);
+  const [audioRetry, setAudioRetry] = useState(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const [readProgress, setReadProgress] = useState(0);
   const [readerLoading, setReaderLoading] = useState(false);
   const [readerError, setReaderError] = useState<string | null>(null);
@@ -102,6 +106,8 @@ export function StoryReader({
     window.scrollTo(0, 0);
     setCopied(false);
     setAudioError(false);
+    setAudioBuffering(false);
+    setAudioRetry(0);
     setReadProgress(0);
     setReaderLoading(false);
     setReaderError(null);
@@ -111,6 +117,19 @@ export function StoryReader({
     setLensOutput(null);
     setLensError(null);
   }, [story.id]);
+
+  // Force a fresh metadata load when switching episodes or retrying on mobile browsers.
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el || !story.audioUrl) return;
+    setAudioError(false);
+    setAudioBuffering(false);
+    try {
+      el.load();
+    } catch {
+      // Ignore load errors in restricted contexts.
+    }
+  }, [story.id, story.audioUrl, audioRetry]);
 
   useEffect(() => {
     const updateProgress = () => {
@@ -369,26 +388,74 @@ export function StoryReader({
       {/* Inline Minimalist Podcast Player */}
       {story.audioUrl && (
         <section className="mt-6 border-2 border-ink bg-newsprint-alt p-4 dark:border-ink-light dark:bg-newsprint-darkAlt">
-          <div className="mb-2 flex items-center justify-between font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-accent dark:text-accent-dark">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-accent dark:text-accent-dark">
             <span className="inline-flex items-center gap-1.5">
               <Headphones className="h-3.5 w-3.5" />
               Audio Episode Player
+              {audioBuffering && !audioError && (
+                <span className="ml-1 inline-flex items-center gap-1 text-[10px] font-medium tracking-[0.1em] text-ink-muted dark:text-ink-lightMuted">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Buffering…
+                </span>
+              )}
             </span>
-            {story.duration && (
-              <span className="text-ink-muted dark:text-ink-lightMuted">{story.duration}</span>
-            )}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setAudioError(false);
+                  setAudioBuffering(true);
+                  setAudioRetry((n) => n + 1);
+                }}
+                className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.1em] text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light"
+                title="Reload audio stream if playback stalls at 0:00"
+              >
+                <RotateCw className="h-3 w-3" />
+                <span>Reload</span>
+              </button>
+              {story.duration && (
+                <span className="text-ink-muted dark:text-ink-lightMuted">{story.duration}</span>
+              )}
+            </div>
           </div>
           <audio
+            key={`${story.id}-${audioRetry}`}
+            ref={audioRef}
             controls
+            playsInline
             preload="metadata"
             src={story.audioUrl}
-            onError={() => setAudioError(true)}
+            onPlay={(e) => {
+              if (e.currentTarget.readyState < 3) {
+                setAudioBuffering(true);
+              }
+            }}
+            onWaiting={() => setAudioBuffering(true)}
+            onStalled={() => setAudioBuffering(true)}
+            onCanPlay={() => setAudioBuffering(false)}
+            onPlaying={() => {
+              setAudioBuffering(false);
+              setAudioError(false);
+            }}
+            onTimeUpdate={(e) => {
+              if (e.currentTarget.currentTime > 0) setAudioBuffering(false);
+            }}
+            onError={() => {
+              setAudioBuffering(false);
+              setAudioError(true);
+            }}
             className="w-full max-w-full"
           />
-          {audioError && (
+          {audioError ? (
             <p className="mt-2 font-sans text-[11px] text-accent dark:text-accent-dark">
-              Audio stream could not load here — click “Open Episode Page” below to listen on {story.source}.
+              Audio stream could not load here — tap “Reload” above or click “Open Episode Page” below to listen on {story.source}.
             </p>
+          ) : (
+            audioBuffering && (
+              <p className="mt-2 font-sans text-[10.5px] text-ink-muted dark:text-ink-lightMuted">
+                Connecting to {story.source} audio stream… (takes a second on mobile redirects).
+              </p>
+            )
           )}
         </section>
       )}
