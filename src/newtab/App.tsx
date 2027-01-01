@@ -1848,16 +1848,19 @@ export function App() {
           </main>
         )}
 
-        {/* Quiet Editorial Footer — cleanly stacked on mobile, single row on desktop */}
-        <footer className="mt-6 flex flex-col items-center gap-2.5 border-t border-rule pt-5 text-center font-sans text-[11px] text-ink-muted sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-y-2 sm:pt-4 sm:text-left dark:border-rule-dark dark:text-ink-lightMuted">
-          <div className="flex flex-col items-center gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1">
+        {/* Quiet Editorial Footer — caps & dots matching masthead, credit right-aligned on desktop */}
+        <footer className="mt-6 flex flex-col items-center gap-2 border-t border-rule pt-5 text-center font-sans text-[10px] uppercase tracking-[0.12em] text-ink-muted sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-2 sm:pt-4 sm:text-left sm:text-[10.5px] sm:tracking-[0.13em] dark:border-rule-dark dark:text-ink-lightMuted">
+          <div className="flex flex-col items-center gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1">
             <span className="whitespace-nowrap">Zero backend · Local storage · No tracking</span>
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+            <span aria-hidden="true" className="hidden text-rule sm:inline dark:text-rule-dark">
+              |
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
               <a
                 href={FEEDBACK_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                className="whitespace-nowrap underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
               >
                 Suggest a source
               </a>
@@ -1870,7 +1873,7 @@ export function App() {
                     href="./feed.xml"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                    className="whitespace-nowrap underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
                   >
                     RSS
                   </a>
@@ -1880,38 +1883,46 @@ export function App() {
                   <a
                     href="./ai-dispatch.opml"
                     download="ai-dispatch.opml"
-                    className="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                    className="whitespace-nowrap underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
                   >
                     OPML
                   </a>
                 </>
               )}
+              <span aria-hidden="true" className="hidden text-rule sm:inline dark:text-rule-dark">
+                ·
+              </span>
               <button
                 type="button"
                 onClick={() => setShortcutsOpen((prev) => !prev)}
-                className="hidden whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink sm:inline dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                className="hidden whitespace-nowrap uppercase tracking-[inherit] underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink sm:inline dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
                 title="Keyboard shortcuts (?)"
               >
                 Shortcuts (?)
               </button>
               {!IS_WEB_BUILD && (
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(true)}
-                  className="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
-                >
-                  Sources & optional AI
-                </button>
+                <>
+                  <span aria-hidden="true" className="text-rule dark:text-rule-dark">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(true)}
+                    className="whitespace-nowrap uppercase tracking-[inherit] underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                  >
+                    Sources & optional AI
+                  </button>
+                </>
               )}
             </div>
           </div>
-          <span className="whitespace-nowrap text-[10.5px] tracking-[0.02em] text-ink-muted/85 dark:text-ink-lightMuted/85">
+          <span className="whitespace-nowrap text-[10px] tracking-[0.12em] text-ink-muted/85 sm:ml-auto sm:text-right dark:text-ink-lightMuted/85">
             Developed and maintained by{' '}
             <a
               href="https://ketankapale.netlify.app/"
               target="_blank"
               rel="noopener noreferrer"
-              className="underline decoration-rule underline-offset-2 hover:text-ink hover:decoration-ink dark:decoration-rule-dark dark:hover:text-ink-light dark:hover:decoration-ink-light"
+              className="underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
             >
               Ketan Kapale
             </a>
