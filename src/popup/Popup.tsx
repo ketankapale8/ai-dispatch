@@ -200,7 +200,7 @@ export function Popup() {
       </main>
 
       {/* Footer CTA: Opens Full Broadsheet in its own tab */}
-      <footer className="border-t border-rule bg-newsprint-alt px-4 py-3 dark:border-rule-dark dark:bg-newsprint-darkAlt">
+      <footer className="border-t border-rule bg-newsprint-alt px-4 pb-2 pt-3 dark:border-rule-dark dark:bg-newsprint-darkAlt">
         <button
           type="button"
           onClick={() => openExtensionTab('')}
@@ -209,6 +209,17 @@ export function Popup() {
           <span>Open Full Broadsheet</span>
           <ArrowUpRight className="h-3.5 w-3.5" />
         </button>
+        <div className="mt-1.5 text-center font-sans text-[8.5px] uppercase tracking-[0.14em] text-ink-muted/60 dark:text-ink-lightMuted/60">
+          by{' '}
+          <a
+            href="https://ketankapale.netlify.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-rule/60 underline-offset-2 hover:text-ink dark:decoration-rule-dark/60 dark:hover:text-ink-light"
+          >
+            Ketan Kapale
+          </a>
+        </div>
       </footer>
     </div>
   );
