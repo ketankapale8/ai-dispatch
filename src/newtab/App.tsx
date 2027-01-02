@@ -6,6 +6,7 @@ import {
   BookOpen,
   Check,
   Copy,
+  Download,
   Headphones,
   MessageSquare,
   Moon,
@@ -16,6 +17,7 @@ import {
   Sparkles,
   Star,
   Sun,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -38,8 +40,10 @@ import {
   applyRoleLens,
   filterByTimeWindow,
   formatMorningBrief,
+  formatSavedMarkdown,
   getDailyPicks,
   getSourceBalance,
+  hasMoreInside,
   ROLE_LENS_OPTIONS,
   TIME_WINDOW_OPTIONS,
   type RoleLens,
@@ -51,6 +55,26 @@ import { StoryReader } from './StoryReader';
 
 const LAST_VISIT_KEY = 'ai_dispatch_last_visit';
 const ROLE_LENS_KEY = 'ai_dispatch_role_lens';
+const MUTED_SOURCES_KEY = 'ai_dispatch_muted_sources';
+const STREAK_KEY = 'ai_dispatch_streak';
+
+interface DailyStreak {
+  count: number;
+  lastDate: string;
+}
+
+function getLocalDateKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getYesterdayKey(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return getLocalDateKey(d);
+}
 
 const MAX_READ_URLS = 300;
 const MAX_BOOKMARKS = 120;
@@ -311,6 +335,19 @@ export function App() {
   const [blindspotsOnly, setBlindspotsOnly] = useState<boolean>(false);
   const [lastVisitAt, setLastVisitAt] = useState<number | null>(null);
   const [showNewOnly, setShowNewOnly] = useState<boolean>(false);
+  const [mutedSources, setMutedSources] = useState<string[]>(() => {
+    const saved = readLocalJson<unknown>(MUTED_SOURCES_KEY);
+    return Array.isArray(saved) ? saved.filter((s): s is string => typeof s === 'string') : [];
+  });
+  const [streak, setStreak] = useState<DailyStreak>(() => {
+    const saved = readLocalJson<DailyStreak>(STREAK_KEY);
+    if (saved && typeof saved.count === 'number' && typeof saved.lastDate === 'string') {
+      const today = getLocalDateKey();
+      const yest = getYesterdayKey();
+      if (saved.lastDate === today || saved.lastDate === yest) return saved;
+    }
+    return { count: 0, lastDate: '' };
+  });
   const [briefCopied, setBriefCopied] = useState<boolean>(false);
   const [refreshNote, setRefreshNote] = useState<'updated' | 'latest' | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -583,6 +620,55 @@ export function App() {
     return edition.stories.reduce((acc, s) => (s.publishedAt > lastVisitAt ? acc + 1 : acc), 0);
   }, [edition.stories, lastVisitAt]);
 
+  const mutedSet = useMemo(
+    () => new Set(mutedSources.map((s) => s.toLowerCase())),
+    [mutedSources]
+  );
+
+  const visibleStories = useMemo(
+    () =>
+      mutedSet.size === 0
+        ? edition.stories
+        : edition.stories.filter((s) => !mutedSet.has(s.source.toLowerCase())),
+    [edition.stories, mutedSet]
+  );
+
+  const handleMuteSource = useCallback((sourceName: string) => {
+    setMutedSources((prev) => {
+      if (prev.some((s) => s.toLowerCase() === sourceName.toLowerCase())) return prev;
+      const next = [...prev, sourceName];
+      writeLocalJson(MUTED_SOURCES_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const handleUnmuteSource = useCallback((sourceName: string) => {
+    setMutedSources((prev) => {
+      const next = prev.filter((s) => s.toLowerCase() !== sourceName.toLowerCase());
+      writeLocalJson(MUTED_SOURCES_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const handleClearMutedSources = useCallback(() => {
+    setMutedSources([]);
+    writeLocalJson(MUTED_SOURCES_KEY, []);
+  }, []);
+
+  const handleExportSaved = useCallback(() => {
+    if (bookmarks.length === 0) return;
+    const md = formatSavedMarkdown(bookmarks);
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ai-dispatch-saved-${getLocalDateKey()}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [bookmarks]);
+
   const filterResult = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const runMatch = (
@@ -596,8 +682,8 @@ export function App() {
         category === 'Saved'
           ? bookmarks
           : category === 'All'
-            ? edition.stories
-            : edition.stories.filter(
+            ? visibleStories
+            : visibleStories.filter(
                 (s) => s.category.trim().toLowerCase() === category.toLowerCase()
               );
 
@@ -681,6 +767,7 @@ export function App() {
     return { stories: exact, fallbackNotice: null as string | null };
   }, [
     edition.stories,
+    visibleStories,
     bookmarks,
     selectedCategory,
     searchQuery,
@@ -695,9 +782,58 @@ export function App() {
   const fallbackNotice = filterResult.fallbackNotice;
 
   const dailyPicks = useMemo(
-    () => getDailyPicks(edition.stories, filteredStories[0]?.url),
-    [edition.stories, filteredStories]
+    () => getDailyPicks(visibleStories, filteredStories[0]?.url),
+    [visibleStories, filteredStories]
   );
+
+  // Track daily 5-Min Morning Read streak strictly in localStorage.
+  const morningChecklist = useMemo(
+    () =>
+      [
+        { label: 'Lead', story: filteredStories[0] ?? null },
+        { label: 'Repo', story: dailyPicks.repo },
+        { label: 'Paper', story: dailyPicks.paper },
+        { label: 'Listen', story: dailyPicks.podcast },
+      ].filter((item): item is { label: string; story: CuratedStory } => Boolean(item.story)),
+    [filteredStories, dailyPicks]
+  );
+
+  const morningDoneCount = useMemo(
+    () => morningChecklist.filter((item) => readUrls.has(item.story.url)).length,
+    [morningChecklist, readUrls]
+  );
+
+  useEffect(() => {
+    if (
+      selectedCategory !== 'All' ||
+      roleLens !== 'all' ||
+      blindspotsOnly ||
+      timeWindow !== 'all' ||
+      searchQuery.trim() ||
+      showNewOnly ||
+      morningChecklist.length < 3 ||
+      morningDoneCount < morningChecklist.length
+    ) {
+      return;
+    }
+    const today = getLocalDateKey();
+    setStreak((prev) => {
+      if (prev.lastDate === today) return prev;
+      const nextCount = prev.lastDate === getYesterdayKey() ? prev.count + 1 : 1;
+      const next: DailyStreak = { count: nextCount, lastDate: today };
+      writeLocalJson(STREAK_KEY, next);
+      return next;
+    });
+  }, [
+    selectedCategory,
+    roleLens,
+    blindspotsOnly,
+    timeWindow,
+    searchQuery,
+    showNewOnly,
+    morningChecklist.length,
+    morningDoneCount,
+  ]);
 
   const handleChangeRoleLens = useCallback((next: RoleLens) => {
     setRoleLens(next);
@@ -1475,6 +1611,54 @@ export function App() {
                 </button>
               </div>
             )}
+          {/* Compact Muted Sources recovery strip (web only, shown only when sources are muted) */}
+          {!activeStory && !extensionsOpen && IS_WEB_BUILD && mutedSources.length > 0 && selectedCategory !== 'Saved' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule/50 py-1.5 font-sans text-[10.5px] text-ink-muted dark:border-rule-dark/50 dark:text-ink-lightMuted">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="inline-flex items-center gap-1 uppercase tracking-[0.1em]">
+                  <VolumeX className="h-3 w-3" />
+                  Muted:
+                </span>
+                {mutedSources.map((src) => (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => handleUnmuteSource(src)}
+                    title={`Unmute ${src}`}
+                    className="inline-flex items-center gap-1 border border-rule px-1.5 py-0.5 text-[10px] hover:border-ink hover:text-ink dark:border-rule-dark dark:hover:border-ink-light dark:hover:text-ink-light"
+                  >
+                    <span>{src}</span>
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={handleClearMutedSources}
+                className="shrink-0 whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-ink dark:decoration-rule-dark dark:hover:text-ink-light"
+              >
+                Unmute all
+              </button>
+            </div>
+          )}
+
+          {/* Export Saved (.md) bar when viewing Bookmarks */}
+          {!activeStory && !extensionsOpen && selectedCategory === 'Saved' && bookmarks.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule/70 py-2 font-sans text-[11px] text-ink-muted dark:border-rule-dark/70 dark:text-ink-lightMuted">
+              <span>
+                <strong className="font-semibold text-ink dark:text-ink-light">{bookmarks.length}</strong>{' '}
+                saved {bookmarks.length === 1 ? 'item' : 'items'} (stored locally on this device)
+              </span>
+              <button
+                type="button"
+                onClick={handleExportSaved}
+                className="inline-flex items-center gap-1.5 border border-rule px-3 py-1 text-[10.5px] font-medium uppercase tracking-[0.1em] hover:border-ink hover:text-ink dark:border-rule-dark dark:hover:border-ink-light dark:hover:text-ink-light"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export Saved (.md)</span>
+              </button>
+            </div>
+          )}
         </header>
 
         {/* Non-blocking Fail-Open Notice */}
@@ -1630,14 +1814,16 @@ export function App() {
                   <SignalBadges story={leadStory} />
 
                   <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-xs">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenStory(leadStory)}
-                      className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.08em] text-ink hover:underline dark:text-ink-light"
-                    >
-                      <BookOpen className="h-3.5 w-3.5" />
-                      <span>{leadStory.kind === 'podcast' ? 'Play Episode' : 'Read Brief'}</span>
-                    </button>
+                    {hasMoreInside(leadStory) && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenStory(leadStory)}
+                        className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.08em] text-ink hover:underline dark:text-ink-light"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        <span>{leadStory.kind === 'podcast' ? 'Play Episode' : 'Read Brief'}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleToggleBookmark(leadStory)}
@@ -1735,10 +1921,17 @@ export function App() {
                           );
                         })}
                       </div>
-                      <span className="whitespace-nowrap font-semibold text-ink-muted dark:text-ink-lightMuted">
-                        {doneCount === checklistItems.length && checklistItems.length > 0
-                          ? 'Caught up ✓'
-                          : `${doneCount} / ${checklistItems.length} read`}
+                      <span className="flex items-center gap-2 whitespace-nowrap font-semibold text-ink-muted dark:text-ink-lightMuted">
+                        {streak.count > 0 && (
+                          <span className="border border-accent/50 px-1.5 py-0.5 text-[9.5px] text-accent dark:border-accent-dark/50 dark:text-accent-dark">
+                            {streak.count}-day streak
+                          </span>
+                        )}
+                        <span>
+                          {doneCount === checklistItems.length && checklistItems.length > 0
+                            ? 'Caught up ✓'
+                            : `${doneCount} / ${checklistItems.length} read`}
+                        </span>
                       </span>
                     </div>
                   );
@@ -1809,6 +2002,17 @@ export function App() {
                         </span>
                         <div className="flex items-center gap-2">
                           <span>{formatRelativeTime(story.publishedAt)}</span>
+                          {IS_WEB_BUILD && selectedCategory !== 'Saved' && (
+                            <button
+                              type="button"
+                              onClick={() => handleMuteSource(story.source)}
+                              className="p-0.5 opacity-60 hover:text-ink hover:opacity-100 dark:hover:text-ink-light"
+                              title={`Mute ${story.source} on this device`}
+                              aria-label={`Mute ${story.source}`}
+                            >
+                              <VolumeX className="h-3 w-3" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleToggleBookmark(story)}
@@ -1843,13 +2047,17 @@ export function App() {
 
                       <div className="mt-4 pt-1 font-sans text-[11px]">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenStory(story)}
-                            className="inline-flex shrink-0 items-center gap-1 font-semibold uppercase tracking-[0.06em] text-ink hover:underline dark:text-ink-light"
-                          >
-                            <span>{story.kind === 'podcast' ? 'Play episode' : 'Read brief'}</span>
-                          </button>
+                          {hasMoreInside(story) ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenStory(story)}
+                              className="inline-flex shrink-0 items-center gap-1 font-semibold uppercase tracking-[0.06em] text-ink hover:underline dark:text-ink-light"
+                            >
+                              <span>{story.kind === 'podcast' ? 'Play episode' : 'Read brief'}</span>
+                            </button>
+                          ) : (
+                            <span />
+                          )}
                           <a
                             href={story.url}
                             target="_blank"

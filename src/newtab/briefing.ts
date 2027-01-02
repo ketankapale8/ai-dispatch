@@ -349,3 +349,38 @@ export function formatMorningBrief(
   lines.push('', 'Curated via AI Dispatch · https://ketankapale8.github.io/ai-dispatch/');
   return lines.join('\n');
 }
+
+export function hasMoreInside(story: CuratedStory): boolean {
+  if (story.audioUrl) return true;
+  if (story.kind === 'repo' || story.kind === 'paper') return true;
+  const excerptLen = story.fullExcerpt?.trim().length ?? 0;
+  const digestLen = story.digest?.trim().length ?? 0;
+  if (excerptLen > digestLen + 120) return true;
+  if (story.alsoCoveredBy && story.alsoCoveredBy.length > 0) return true;
+  return false;
+}
+
+export function formatSavedMarkdown(bookmarks: CuratedStory[]): string {
+  const dateLabel = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+  const lines: string[] = [
+    `# AI Dispatch — Saved Reading List`,
+    `*Exported ${dateLabel} · ${bookmarks.length} ${bookmarks.length === 1 ? 'item' : 'items'}*`,
+    '',
+  ];
+  for (const s of bookmarks) {
+    const day = new Date(s.publishedAt).toISOString().slice(0, 10);
+    const meta = [s.category, s.source, day].filter(Boolean).join(' · ');
+    lines.push(`## [${s.title}](${s.url})`);
+    lines.push(`*${meta}*`);
+    if (s.digest?.trim()) {
+      lines.push('', s.digest.trim());
+    }
+    lines.push('');
+  }
+  lines.push('---', 'Curated via [AI Dispatch](https://ketankapale8.github.io/ai-dispatch/)');
+  return lines.join('\n');
+}
