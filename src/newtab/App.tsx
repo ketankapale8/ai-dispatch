@@ -9,6 +9,7 @@ import {
   Headphones,
   MessageSquare,
   Moon,
+  Puzzle,
   RefreshCw,
   Search,
   Settings,
@@ -23,7 +24,6 @@ import {
   BRAND_TAGLINE_WEB,
   DEFAULT_SETTINGS,
   FEEDBACK_URL,
-  FIREFOX_ADDON_URL,
   INITIAL_EDITION,
 } from '../shared/defaults';
 import {
@@ -45,6 +45,7 @@ import {
   type RoleLens,
   type TimeWindow,
 } from './briefing';
+import { ExtensionsPage } from './ExtensionsPage';
 import { SettingsDrawer } from './SettingsDrawer';
 import { StoryReader } from './StoryReader';
 
@@ -134,6 +135,10 @@ function readStoryIdFromHash(): string | null {
   } catch {
     return null;
   }
+}
+
+function isExtensionsHash(): boolean {
+  return window.location.hash === '#extensions';
 }
 
 function sendBackgroundMessage(message: BackgroundMessage): Promise<void> {
@@ -312,6 +317,7 @@ export function App() {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [activeStoryId, setActiveStoryId] = useState<string | null>(() => readStoryIdFromHash());
   const [activeStorySnapshot, setActiveStorySnapshot] = useState<CuratedStory | null>(null);
+  const [extensionsOpen, setExtensionsOpen] = useState<boolean>(() => isExtensionsHash());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
@@ -331,7 +337,10 @@ export function App() {
   const bookmarkIds = useMemo(() => new Set(bookmarks.map((b) => b.url)), [bookmarks]);
 
   useEffect(() => {
-    const onHashChange = () => setActiveStoryId(readStoryIdFromHash());
+    const onHashChange = () => {
+      setActiveStoryId(readStoryIdFromHash());
+      setExtensionsOpen(isExtensionsHash());
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -821,6 +830,7 @@ export function App() {
   const handleOpenStory = useCallback(
     (story: CuratedStory) => {
       handleMarkRead(story.url);
+      setExtensionsOpen(false);
       setActiveStorySnapshot(story);
       setActiveStoryId(story.id);
       window.location.hash = `story=${encodeURIComponent(story.id)}`;
@@ -828,9 +838,16 @@ export function App() {
     [handleMarkRead]
   );
 
+  const handleOpenExtensions = useCallback(() => {
+    setActiveStoryId(null);
+    setActiveStorySnapshot(null);
+    setExtensionsOpen(true);
+    window.location.hash = 'extensions';
+  }, []);
+
   // Keyboard-first reading shortcuts: / search, j/k navigate, Enter/o open, s save, n/p page, ? help
   useEffect(() => {
-    if (activeStory || drawerOpen) return;
+    if (activeStory || extensionsOpen || drawerOpen) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -916,6 +933,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeStory,
+    extensionsOpen,
     drawerOpen,
     shortcutsOpen,
     safePage,
@@ -930,7 +948,8 @@ export function App() {
   const handleCloseStory = useCallback(() => {
     setActiveStoryId(null);
     setActiveStorySnapshot(null);
-    if (window.location.hash.startsWith('#story=')) {
+    setExtensionsOpen(false);
+    if (window.location.hash.startsWith('#story=') || window.location.hash === '#extensions') {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
   }, []);
@@ -1151,7 +1170,19 @@ export function App() {
             </div>
 
             <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-              {edition.stories.length > 0 && !activeStory && (
+              {IS_WEB_BUILD && !extensionsOpen && (
+                <button
+                  type="button"
+                  onClick={handleOpenExtensions}
+                  className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center gap-1.5 border border-rule px-2 py-1 text-[11px] font-medium hover:border-ink hover:text-ink sm:min-h-0 sm:min-w-0 sm:px-2.5 dark:border-rule-dark dark:hover:border-ink-light dark:hover:text-ink-light"
+                  title="Install Firefox extension, compare Web vs. Extension, RSS/OPML & JSON feed"
+                  aria-label="Extensions and open feeds"
+                >
+                  <Puzzle className="h-3.5 w-3.5 text-accent dark:text-accent-dark" />
+                  <span className="hidden sm:inline">Extension</span>
+                </button>
+              )}
+              {edition.stories.length > 0 && !activeStory && !extensionsOpen && (
                 <button
                   type="button"
                   onClick={() => void handleCopyBrief()}
@@ -1268,7 +1299,7 @@ export function App() {
           )}
 
           {/* Section Filter & 15-Day Search Bar */}
-          {!activeStory && categories.length > 1 && (
+          {!activeStory && !extensionsOpen && categories.length > 1 && (
             <nav
               aria-label="AI sections"
               className="flex flex-col border-b border-rule font-sans sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 dark:border-rule-dark"
@@ -1326,7 +1357,7 @@ export function App() {
           )}
 
           {/* Subtle Role Lens, Blindspot & Time-Window Bar */}
-          {!activeStory && loaded && edition.stories.length > 0 && selectedCategory !== 'Saved' && (
+          {!activeStory && !extensionsOpen && loaded && edition.stories.length > 0 && selectedCategory !== 'Saved' && (
             <div className="flex flex-col gap-2 border-b border-rule/70 py-2 font-sans text-[10.5px] lg:flex-row lg:items-center lg:justify-between dark:border-rule-dark/70">
               <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
                 <span className="mr-1 shrink-0 uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
@@ -1391,6 +1422,7 @@ export function App() {
 
           {/* Compact active-filter summary / honest fallback banner */}
           {!activeStory &&
+            !extensionsOpen &&
             loaded &&
             selectedCategory !== 'Saved' &&
             (fallbackNotice ||
@@ -1463,8 +1495,10 @@ export function App() {
           </div>
         )}
 
-        {/* In-App Story Reader Sub-Page */}
-        {activeStory ? (
+        {/* Dedicated Extensions & Open Feeds Sub-Page */}
+        {extensionsOpen ? (
+          <ExtensionsPage onBack={handleCloseStory} />
+        ) : activeStory ? (
             <StoryReader
               story={activeStory}
               settings={settings}
@@ -1651,12 +1685,65 @@ export function App() {
             </article>
             )}
 
-            {/* Structured Daily Picks Shelf (Page 1 of All, no active search) */}
+            {/* Structured Daily Picks Shelf + 5-Min Morning Checklist (Page 1 of All, no active search) */}
             {showDailyPicks && (
-                <section
-                  aria-label="Daily Picks"
-                  className="grid grid-cols-1 border-b border-rule bg-newsprint-alt/45 md:grid-cols-3 dark:border-rule-dark dark:bg-newsprint-darkAlt/45"
-                >
+              <section
+                aria-label="Daily Picks"
+                className="border-b border-rule bg-newsprint-alt/45 dark:border-rule-dark dark:bg-newsprint-darkAlt/45"
+              >
+                {(() => {
+                  const checklistItems = [
+                    { label: 'Lead', story: leadStory },
+                    { label: 'Repo', story: dailyPicks.repo },
+                    { label: 'Paper', story: dailyPicks.paper },
+                    { label: 'Listen', story: dailyPicks.podcast },
+                  ].filter((item): item is { label: string; story: CuratedStory } => Boolean(item.story));
+                  const doneCount = checklistItems.filter((item) => readUrls.has(item.story.url)).length;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-rule/70 px-4 py-2 font-sans text-[10px] uppercase tracking-[0.13em] sm:px-5 dark:border-rule-dark/70">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="font-semibold text-ink-muted dark:text-ink-lightMuted">
+                          5-Min Morning Read:
+                        </span>
+                        {checklistItems.map((item) => {
+                          const done = readUrls.has(item.story.url);
+                          return (
+                            <button
+                              key={item.label}
+                              type="button"
+                              onClick={() => handleOpenStory(item.story)}
+                              className={`inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                                done
+                                  ? 'font-semibold text-accent dark:text-accent-dark'
+                                  : 'text-ink-muted hover:text-ink dark:text-ink-lightMuted dark:hover:text-ink-light'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`inline-flex h-3 w-3 items-center justify-center rounded-full border text-[8px] ${
+                                  done
+                                    ? 'border-accent bg-accent text-newsprint dark:border-accent-dark dark:bg-accent-dark dark:text-ink'
+                                    : 'border-rule dark:border-rule-dark'
+                                }`}
+                              >
+                                {done ? '✓' : ''}
+                              </span>
+                              <span className={done ? 'line-through decoration-current/60' : ''}>
+                                {item.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <span className="whitespace-nowrap font-semibold text-ink-muted dark:text-ink-lightMuted">
+                        {doneCount === checklistItems.length && checklistItems.length > 0
+                          ? 'Caught up ✓'
+                          : `${doneCount} / ${checklistItems.length} read`}
+                      </span>
+                    </div>
+                  );
+                })()}
+                <div className="grid grid-cols-1 md:grid-cols-3">
                   {[
                     { label: 'Repo of the Day', story: dailyPicks.repo },
                     { label: 'Paper of the Day', story: dailyPicks.paper },
@@ -1686,8 +1773,9 @@ export function App() {
                         </div>
                       </button>
                     ))}
-                </section>
-              )}
+                </div>
+              </section>
+            )}
 
             {/* Secondary Stories Grid */}
             {secondaryStories.length > 0 && (
@@ -1887,18 +1975,6 @@ export function App() {
                     className="whitespace-nowrap underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
                   >
                     OPML
-                  </a>
-                  <span aria-hidden="true" className="text-rule dark:text-rule-dark">
-                    ·
-                  </span>
-                  <a
-                    href={FIREFOX_ADDON_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="whitespace-nowrap underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
-                    title="Install AI Dispatch for Firefox"
-                  >
-                    Firefox<span className="hidden sm:inline"> Add-on</span>
                   </a>
                 </>
               )}

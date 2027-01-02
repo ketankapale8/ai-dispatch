@@ -90,6 +90,7 @@ export function StoryReader({
   onOpenSettings,
 }: StoryReaderProps) {
   const [copied, setCopied] = useState(false);
+  const [artifactCopied, setArtifactCopied] = useState(false);
   const [audioError, setAudioError] = useState(false);
   const [audioBuffering, setAudioBuffering] = useState(false);
   const [audioRetry, setAudioRetry] = useState(0);
@@ -107,6 +108,7 @@ export function StoryReader({
   useEffect(() => {
     window.scrollTo(0, 0);
     setCopied(false);
+    setArtifactCopied(false);
     setAudioError(false);
     setAudioBuffering(false);
     setAudioRetry(0);
@@ -227,6 +229,43 @@ export function StoryReader({
       setLensError(err instanceof Error ? err.message : 'AI lens request failed.');
     } finally {
       setLensLoading(false);
+    }
+  };
+
+  const artifactAction = (() => {
+    if (story.kind === 'repo' && /^https?:\/\/github\.com\/[^/]+\/[^/]+/i.test(story.url)) {
+      const cleanRepo = story.url.replace(/\/+$/, '').replace(/\.git$/i, '');
+      const match = cleanRepo.match(/^(https?:\/\/github\.com\/[^/]+\/[^/?#]+)/i);
+      if (match) {
+        return { label: 'Copy git clone', value: `git clone ${match[1]}.git` };
+      }
+    }
+    if (story.kind === 'paper') {
+      const year = new Date(story.publishedAt).getFullYear();
+      const authorPart = story.authors ? `${story.authors}. ` : '';
+      return {
+        label: 'Copy Citation',
+        value: `${authorPart}"${story.title}." ${story.source} (${year}). ${story.url}`,
+      };
+    }
+    const bullets = gist.points.length > 0
+      ? `\n\nKey takeaways:\n${gist.points.map((p) => `- ${p}`).join('\n')}`
+      : story.digest
+        ? `\n\n${story.digest}`
+        : '';
+    return {
+      label: 'Copy Markdown Brief',
+      value: `### ${story.title}\n*Source: ${story.source}*${bullets}\n\nRead original: ${story.url}`,
+    };
+  })();
+
+  const handleCopyArtifact = async () => {
+    try {
+      await navigator.clipboard.writeText(artifactAction.value);
+      setArtifactCopied(true);
+      setTimeout(() => setArtifactCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable in restricted contexts.
     }
   };
 
@@ -699,6 +738,24 @@ export function StoryReader({
               <ArrowUpRight className="h-3.5 w-3.5" />
             </a>
           )}
+
+          <button
+            type="button"
+            onClick={() => void handleCopyArtifact()}
+            className="inline-flex items-center justify-center gap-1.5 border border-rule px-4 py-2.5 font-medium hover:border-ink sm:py-2 dark:border-rule-dark dark:hover:border-ink-light"
+          >
+            {artifactCopied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-accent dark:text-accent-dark" />
+                <span>Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                <span>{artifactAction.label}</span>
+              </>
+            )}
+          </button>
 
           <button
             type="button"
