@@ -32,7 +32,7 @@ Most AI feeds force you to bounce between 10 tabs, algorithmic timelines, and cl
 
 | Feature | Web / PWA (GitHub Pages) | Extension (Firefox / Edge) |
 | :--- | :--- | :--- |
-| **Access** | Any browser or phone | Every New Tab (`Ctrl+T`) |
+| **Access** | Any browser or phone | One-click toolbar popup + full tab |
 | **Refresh schedule** | Every ~45 min (GitHub Actions) | Every 15 min (configurable) |
 | **Custom RSS feeds** | Suggest via GitHub Issues | Add/toggle/delete in Settings |
 | **Full Reader View (`@mozilla/readability`)** | — *(browser CORS)* | On-demand, strictly client-side |
@@ -44,7 +44,7 @@ Most AI feeds force you to bounce between 10 tabs, algorithmic timelines, and cl
 ## How It Works (Zero Server Cost)
 
 ```text
-31 public RSS/Atom/Podcast feeds + HN + GitHub + HF Daily Papers
+37 public RSS/Atom/Podcast feeds + HN + GitHub + HF Daily Papers
                 │
                 ▼
    scripts/build-web-edition.mjs   (or MV3 background worker)
@@ -66,7 +66,7 @@ Most AI feeds force you to bounce between 10 tabs, algorithmic timelines, and cl
 ```bash
 npm install
 
-# Local UI preview (with dev-only RSS proxy so all 31 feeds load live)
+# Local UI preview (with dev-only RSS proxy so all 37 feeds load live)
 npm run dev
 
 # Build Firefox (dist-firefox/) & Edge/Chrome (dist/) MV3 extensions
@@ -83,10 +83,10 @@ npm run preview:web
 
 ## Optional AI Summaries (GitHub Actions)
 
-The live site works completely **without** any API key using local extractive summaries. If you fork this repo and want optional AI-written 2-sentence digests for newly fetched items only:
+The live site runs **100% without any API key** using clean local summaries and the extractive **The Gist · Key Takeaways** box. If you fork this repo and want optional AI-written 2-sentence digests for newly fetched items only:
 
-1. Add either `GEMINI_API_KEY` or `GROQ_API_KEY` under **Settings → Secrets and variables → Actions**.
-2. The workflow summarizes at most one small batch of *brand-new* unsummarized items per scheduled run — visitors never trigger API calls.
+1. Add `GEMINI_API_KEY` (or `GROQ_API_KEY` with an active free model via `AI_MODEL`) under **Settings → Secrets and variables → Actions** — use an **unbilled free-tier project with no card attached** so hitting a quota simply falls back to local summaries at **\$0.00**.
+2. The workflow summarizes at most one batch of *brand-new* unsummarized items per scheduled run — visitors never trigger API calls and never see the key.
 
 ---
 
@@ -97,9 +97,26 @@ Have a favorite AI blog, newsletter, research feed, or podcast?
 
 ---
 
-## Privacy & Attribution
+## Privacy, Attribution & BYOK Security
 
 - **Zero tracking:** no analytics, cookies, accounts, or backend storage.
 - **Fair attribution:** all headlines display short RSS excerpts only and link directly to the original publisher.
 
-Developed and maintained by **[Ketan Kapale](https://ketankapale.netlify.app/)**.
+### Extension BYOK (Bring Your Own Key) — How It Works
+
+BYOK AI curation is **strictly opt-in and off by default**. The Firefox and Edge extensions run completely token-free out of the box.
+
+If you choose to add your own API key in the extension settings:
+
+- **Zero middleman:** your key is sent directly from your browser (`Authorization: Bearer ...`) to the exact endpoint you selected (`groq`, `gemini`, `openrouter`, or your custom URL). You can verify this anytime in DevTools (`F12` → Network).
+- **Local-only storage (never synced):** stored in `chrome.storage.local` on that single device — never `chrome.storage.sync`.
+- **No personal data sent:** only **public RSS titles, source names, and excerpts** are sent to your AI provider — never bookmarks, read history, cookies, or browsing activity.
+- **Honest limitation:** `chrome.storage.local` is **unencrypted on disk** inside your browser profile (standard for client-side extensions), and your chosen AI provider's own privacy policy applies once prompts leave your device.
+
+**4 quick safety habits for BYOK users:**
+1. Use a **dedicated, free-tier key with no credit card** — worst case if leaked is \$0 and a one-click revoke.
+2. If using a paid key (e.g., OpenRouter), set a **hard monthly spend cap** (\$1–\$5).
+3. Skip BYOK on **shared or public computers**.
+4. Inspect **DevTools → Network** anytime to confirm calls go only to your configured endpoint.
+
+Licensed under the [MIT License](LICENSE). Developed and maintained by **[Ketan Kapale](https://ketankapale.netlify.app/)**.

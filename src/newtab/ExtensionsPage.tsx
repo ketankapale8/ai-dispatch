@@ -28,7 +28,7 @@ const COMPARISON_ROWS: Array<{
   {
     feature: 'Where it opens',
     web: 'Any browser URL or phone PWA',
-    extension: 'Toolbar popup + full tab (v1.1.0; v1.0.0 uses New Tab)',
+    extension: 'Toolbar popup + full tab (keeps New Tab untouched)',
   },
   {
     feature: 'Refresh cadence',
@@ -140,7 +140,7 @@ export function ExtensionsPage({ onBack }: ExtensionsPageProps) {
               Install for Firefox
             </div>
             <div className="mt-1 font-sans text-[11px] opacity-80">
-              Mozilla Add-ons · Free · v1.0.0
+              Mozilla Add-ons · Free · v1.1.0
             </div>
           </a>
 
@@ -222,7 +222,7 @@ export function ExtensionsPage({ onBack }: ExtensionsPageProps) {
           </table>
         </div>
         <p className="mt-3 font-sans text-[11px] leading-relaxed text-ink-muted dark:text-ink-lightMuted">
-          <strong className="text-ink dark:text-ink-light">Note:</strong> Extension <strong className="text-ink dark:text-ink-light">v1.1.0</strong> (in review) switches to a toolbar icon popup so your normal New Tab stays untouched. On v1.0.0 you can restore it anytime under <strong className="text-ink dark:text-ink-light">Settings → Home → New tabs → Firefox Home</strong>.
+          <strong className="text-ink dark:text-ink-light">Zero New Tab takeover:</strong> AI Dispatch lives one click away in your browser toolbar — your normal New Tab stays untouched.
         </p>
       </section>
 
