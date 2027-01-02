@@ -28,7 +28,7 @@ const COMPARISON_ROWS: Array<{
   {
     feature: 'Where it opens',
     web: 'Any browser URL or phone PWA',
-    extension: 'Every New Tab (Ctrl+T / Cmd+T)',
+    extension: 'Toolbar popup + full tab (v1.1.0; v1.0.0 uses New Tab)',
   },
   {
     feature: 'Refresh cadence',
@@ -95,9 +95,9 @@ export function ExtensionsPage({ onBack }: ExtensionsPageProps) {
   const curlSnippet = `curl -s ${SITE_BASE}/edition.json | head -c 400`;
 
   return (
-    <article className="press-enter mx-auto max-w-[840px] pb-10 pt-6">
+    <article className="press-enter mx-auto max-w-[840px] pb-10 pt-4 sm:pt-6">
       {/* Top Back Navigation */}
-      <div className="mb-6 flex items-center justify-between gap-3 border-b border-rule pb-3 font-sans text-xs sm:mb-8 dark:border-rule-dark">
+      <div className="mb-5 flex items-center justify-between gap-3 border-b border-rule pb-3 font-sans text-xs sm:mb-8 dark:border-rule-dark">
         <button
           type="button"
           onClick={onBack}
@@ -107,21 +107,21 @@ export function ExtensionsPage({ onBack }: ExtensionsPageProps) {
           <span className="sm:hidden">Back</span>
           <span className="hidden sm:inline">Back to Front Page</span>
         </button>
-        <span className="font-sans text-[10px] uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
+        <span className="truncate text-right font-sans text-[10px] uppercase tracking-[0.12em] text-ink-muted sm:tracking-[0.14em] dark:text-ink-lightMuted">
           Extensions &amp; Open Feeds
         </span>
       </div>
 
       {/* Hero */}
-      <header className="border-b border-rule pb-7 dark:border-rule-dark">
-        <div className="mb-2 font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-accent dark:text-accent-dark">
+      <header className="border-b border-rule pb-6 sm:pb-7 dark:border-rule-dark">
+        <div className="mb-2 font-sans text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent sm:text-[11px] dark:text-accent-dark">
           Get AI Dispatch Everywhere
         </div>
-        <h2 className="font-serif text-[1.9rem] font-bold leading-[1.15] tracking-[-0.02em] sm:text-[2.45rem]">
+        <h2 className="break-words font-serif text-[1.6rem] font-bold leading-[1.16] tracking-[-0.02em] sm:text-[2.45rem]">
           The same calm AI broadsheet — supercharged in your browser.
         </h2>
-        <p className="mt-3 max-w-2xl font-serif text-[16.5px] leading-[1.6] text-ink/85 sm:text-[17.5px] dark:text-ink-light/85">
-          The web app is instant on any phone or desktop. Install the extension if you want AI Dispatch on every New Tab, faster 15-minute updates, custom RSS feeds, full local Reader View, and optional bring-your-own-key AI.
+        <p className="mt-3 max-w-2xl font-serif text-[15.5px] leading-[1.58] text-ink/85 sm:text-[17.5px] sm:leading-[1.6] dark:text-ink-light/85">
+          The web app is instant on any phone or desktop. Install the extension for faster 15-minute updates, custom RSS feeds, full local Reader View, and optional bring-your-own-key AI.
         </p>
 
         {/* Browser Store Cards */}
@@ -161,13 +161,40 @@ export function ExtensionsPage({ onBack }: ExtensionsPageProps) {
         </div>
       </header>
 
-      {/* Honest Comparison Table */}
-      <section className="mt-8 border-b border-rule pb-8 dark:border-rule-dark">
+      {/* Honest Comparison Table (stacked cards on mobile, table on sm+) */}
+      <section className="mt-7 border-b border-rule pb-7 sm:mt-8 sm:pb-8 dark:border-rule-dark">
         <h3 className="mb-4 font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted dark:text-ink-lightMuted">
           Web App vs. Browser Extension
         </h3>
-        <div className="overflow-x-auto border border-rule dark:border-rule-dark">
-          <table className="w-full min-w-[520px] border-collapse text-left font-sans text-xs">
+
+        {/* Mobile stacked comparison cards (zero horizontal scroll) */}
+        <div className="divide-y divide-rule border border-rule sm:hidden dark:divide-rule-dark dark:border-rule-dark">
+          {COMPARISON_ROWS.map((row) => (
+            <div key={row.feature} className="space-y-2 p-3.5 font-sans text-xs">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink dark:text-ink-light">
+                {row.feature}
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 text-[11.5px] leading-snug">
+                <div className="flex flex-col">
+                  <span className="text-[9.5px] uppercase tracking-[0.12em] text-ink-muted dark:text-ink-lightMuted">
+                    Web / PWA
+                  </span>
+                  <span className="text-ink-muted dark:text-ink-lightMuted">{row.web}</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-accent dark:text-accent-dark">
+                    Firefox Extension
+                  </span>
+                  <span className="font-medium text-ink dark:text-ink-light">{row.extension}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop / tablet table */}
+        <div className="hidden overflow-x-auto border border-rule sm:block dark:border-rule-dark">
+          <table className="w-full border-collapse text-left font-sans text-xs">
             <thead>
               <tr className="border-b border-rule bg-newsprint-alt/80 text-[10.5px] uppercase tracking-[0.12em] text-ink-muted dark:border-rule-dark dark:bg-newsprint-darkAlt/80 dark:text-ink-lightMuted">
                 <th className="px-4 py-3 font-semibold">Feature</th>
@@ -195,7 +222,7 @@ export function ExtensionsPage({ onBack }: ExtensionsPageProps) {
           </table>
         </div>
         <p className="mt-3 font-sans text-[11px] leading-relaxed text-ink-muted dark:text-ink-lightMuted">
-          Prefer keeping your default New Tab? In Firefox you can disable the New Tab override anytime under <strong className="text-ink dark:text-ink-light">Settings → Home → New tabs → Firefox Home</strong>.
+          <strong className="text-ink dark:text-ink-light">Note:</strong> Extension <strong className="text-ink dark:text-ink-light">v1.1.0</strong> (in review) switches to a toolbar icon popup so your normal New Tab stays untouched. On v1.0.0 you can restore it anytime under <strong className="text-ink dark:text-ink-light">Settings → Home → New tabs → Firefox Home</strong>.
         </p>
       </section>
 
