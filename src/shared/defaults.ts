@@ -13,6 +13,9 @@ export const BRAND_TAGLINE_WEB = 'Your Independent AI Dispatch · Updated Every 
 export const FEEDBACK_URL =
   'https://github.com/ketankapale8/ai-dispatch/issues/new?title=Source%20suggestion%3A%20&body=Source%20name%3A%0AFeed%20URL%3A%0ASection%20(AI%20News%2C%20Newsletters%2C%20Papers%2C%20Podcasts)%3A%0A';
 
+export const FIREFOX_ADDON_URL =
+  'https://addons.mozilla.org/en-GB/firefox/addon/ai-dispatch/';
+
 export const ARCHIVE_RETENTION_DAYS = 15;
 export const FULL_EXCERPT_KEEP_COUNT = 150;
 export const AI_COOLDOWN_MINUTES = 60;

@@ -23,6 +23,7 @@ import {
   BRAND_TAGLINE_WEB,
   DEFAULT_SETTINGS,
   FEEDBACK_URL,
+  FIREFOX_ADDON_URL,
   INITIAL_EDITION,
 } from '../shared/defaults';
 import {
@@ -1886,6 +1887,18 @@ export function App() {
                     className="whitespace-nowrap underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
                   >
                     OPML
+                  </a>
+                  <span aria-hidden="true" className="text-rule dark:text-rule-dark">
+                    ·
+                  </span>
+                  <a
+                    href={FIREFOX_ADDON_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="whitespace-nowrap underline decoration-rule/70 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink dark:decoration-rule-dark/80 dark:hover:text-ink-light dark:hover:decoration-ink-light"
+                    title="Install AI Dispatch for Firefox"
+                  >
+                    Firefox<span className="hidden sm:inline"> Add-on</span>
                   </a>
                 </>
               )}

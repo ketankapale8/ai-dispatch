@@ -3,7 +3,7 @@
 **Your independent AI dispatch — updated automatically with zero backend, zero login, and zero tracking.**
 
 Live Web App & PWA: **[ketankapale8.github.io/ai-dispatch](https://ketankapale8.github.io/ai-dispatch/)**  
-Browser Extensions: **Firefox Add-ons** *(in review)* · **Microsoft Edge Add-ons** *(in review)*
+Browser Extensions: **[Firefox Add-ons](https://addons.mozilla.org/en-GB/firefox/addon/ai-dispatch/)** *(live)* · **Microsoft Edge Add-ons** *(in review)*
 
 ---
 
@@ -17,7 +17,7 @@ Most AI feeds force you to bounce between 10 tabs, algorithmic timelines, and cl
   - **HN Discussed** — live Hacker News AI discussions (Algolia + Firebase fallback) with upvotes and comment links
   - **GitHub Repos** — active LLM, agent, MCP, RAG, inference, and diffusion repos with star counts and language
   - **Papers** — Hugging Face Daily Papers + arXiv `cs.AI`, `cs.CL`, `cs.LG`, `cs.CV`, `stat.ML` (cleaned abstracts)
-  - **Podcasts** — Practical AI, TWIML AI Podcast, Latent Space Podcast, ML Street Talk, Hard Fork (with inline MP3 player)
+  - **Podcasts** — The AI Daily Brief, The Cognitive Revolution, Frontier AI, AI For The Rest Of Us, Last Week in AI Podcast, No Priors, Practical AI, TWIML AI Podcast, Latent Space Podcast, ML Street Talk, Hard Fork (with inline MP3 player)
   - **Newsletters** — Latent Space, Interconnects, Ahead of AI, One Useful Thing, Import AI, Last Week in AI, AI Snake Oil, AWS Machine Learning, KDnuggets
 - **Daily Picks Shelf:** highlights a **Repo of the Day**, **Paper of the Day**, and **Listen of the Day** without duplicating them in the front-page grid.
 - **Role Lens (`All Readers` · `Builders` · `Researchers` · `Founders`):** instant deterministic re-ranking with zero login and zero LLM overhead.
