@@ -127,7 +127,7 @@ export function Popup() {
   const topStories = edition.stories.slice(0, 6);
 
   return (
-    <div className="w-[380px] bg-newsprint font-serif text-ink dark:bg-newsprint-dark dark:text-ink-light">
+    <div className="w-full max-w-[380px] bg-newsprint font-serif text-ink sm:w-[380px] dark:bg-newsprint-dark dark:text-ink-light">
       {/* Compact Masthead */}
       <header className="border-b-2 border-ink px-4 pb-2.5 pt-3 dark:border-ink-light">
         <div className="flex items-center justify-between gap-2">

@@ -1,6 +1,6 @@
 {
   "name": "broadsheet-extension",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "A zero-backend, personalized AI broadsheet newspaper for Firefox, Edge & Chrome (MV3 toolbar popup + full edition tab).",
   "type": "module",
